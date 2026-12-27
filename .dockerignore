@@ -1,0 +1,8 @@
+.git
+data
+builds
+web/node_modules
+web/dist
+preview/node_modules
+.env
+compose.yaml

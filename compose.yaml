@@ -1,0 +1,70 @@
+# HomeTranslate behind a Cloudflare Tunnel. No ports are opened on this machine.
+#   cp .env.example .env   then fill in its two values
+#   docker compose up -d --build
+#   docker compose logs server   shows the setup code for the first visit
+# Everything else is set on the site's Admin page.
+name: hometranslate
+
+services:
+  server:
+    build: { context: ., target: server }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://hometranslate:${POSTGRES_PASSWORD:?set it in .env}@db:5432/hometranslate
+    volumes:
+      - data:/data
+      - builds:/builds
+    networks: [db, edge]
+    depends_on:
+      db: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hometranslate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [postgres:/var/lib/postgresql/data]
+    networks: [db]
+    healthcheck:
+      test: pg_isready -U hometranslate -h 127.0.0.1
+      interval: 5s
+      retries: 20
+
+  # Runs preview build scripts from the translated repositories, so it is given
+  # nothing worth stealing: no secrets, no database, no network with the others.
+  builder:
+    build: { context: ., target: builder }
+    restart: unless-stopped
+    volumes: [builds:/builds]
+    networks: [build]
+    read_only: true
+    tmpfs: ["/tmp:exec,size=2g"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 1024
+    mem_limit: 6g
+    cpus: 4
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    networks: [edge]
+    depends_on: [server]
+
+networks:
+  db: { internal: true }
+  edge:
+  build:
+
+volumes:
+  postgres:
+  data:
+  builds:

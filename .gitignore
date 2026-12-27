@@ -1,0 +1,8 @@
+/data
+/builds
+/.env
+node_modules
+/web/dist/*
+!/web/dist/.gitkeep
+/hometranslate
+web/dist-demo

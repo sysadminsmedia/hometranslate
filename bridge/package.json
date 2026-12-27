@@ -1,0 +1,9 @@
+{
+  "name": "hometranslate-bridge",
+  "version": "0.1.0",
+  "description": "Lets HomeTranslate preview translations live inside any Vue 3 app that uses vue-i18n",
+  "type": "module",
+  "main": "bridge.js",
+  "types": "bridge.d.ts",
+  "files": ["bridge.js", "bridge.d.ts"]
+}
