@@ -45,14 +45,15 @@ function raw(locale: string, key: string) {
 }
 /**
  * A message with elements in it. <b>, <code> and <q> work as they are; a slot
- * fills the placeholder of the same name.
+ * fills the placeholder of the same name, or wraps the text in the tag of that name.
  */
 export const Rich: FunctionalComponent<{ k: Key; values?: Values }> = ({ k, values }, { slots }) => {
   const own = raw(language.value, k);
   const all: Values = { ...values };
   for (const tag of ["b", "code", "q"]) all[tag] = (chunks: unknown[]) => h(tag, chunks as any);
-  for (const name in slots) all[name] = slots[name]!();
-  return format(own ?? raw("en", k)!, own ? language.value : "en", all) as any;
+  const message = own ?? raw("en", k)!;
+  for (const name in slots) all[name] = message.includes(`<${name}>`) ? (text: unknown[]) => slots[name]!({ text }) : slots[name]!();
+  return format(message, own ? language.value : "en", all) as any;
 };
 Rich.props = ["k", "values"];
 

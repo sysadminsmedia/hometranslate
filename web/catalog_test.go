@@ -144,7 +144,7 @@ func TestServerMessages(t *testing.T) {
 		}
 	}
 	for s := range said {
-		if strings.HasPrefix(s, "Translations from HomeTranslate.") { // goes into pull requests
+		if strings.HasPrefix(s, "Translations from HomeTranslate.") || strings.HasPrefix(s, "Keeps translations and") { // shown on GitHub, not here
 			delete(said, s)
 		}
 	}

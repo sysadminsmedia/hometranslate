@@ -20,9 +20,10 @@ export interface Me { user: User | null; logins: { name: string; url: string }[]
 export interface SignIn { id: string; name: string; issuer: string; clientId: string; groupsClaim: string; allowedGroups: string[]; adminGroups: string[] }
 export interface ProjectSettings {
   slug: string; git: string; branch: string; forge: string; apiUrl: string; deliver: "off" | "push" | "pull_request"; deliverBranch: string; deliverMinutes: number;
-  pollMinutes: number; commitName: string; commitEmail: string; allowBuild: boolean; approvals: boolean; bundled: string;
+  pollMinutes: number; commitName: string; commitEmail: string; allowBuild: boolean; approvals: boolean; bundled: string; app: boolean;
 }
-export interface Settings { url: string; publicRead: boolean; signIns: (SignIn & { hasSecret: boolean; callback: string })[]; projects: (ProjectSettings & { hasToken: boolean })[]; bundled: string[] }
+export interface Repository { full_name: string; clone_url: string; default_branch: string }
+export interface Settings { githubApp: { name: string; url: string; installUrl: string } | null; url: string; publicRead: boolean; signIns: (SignIn & { hasSecret: boolean; callback: string })[]; projects: (ProjectSettings & { hasToken: boolean })[]; bundled: string[] }
 export interface Change { value: string | null; by: string | null; at: string }
 export interface Reviewer { userId: number; name: string; login: string; locale: string }
 export interface Status {
@@ -76,6 +77,9 @@ export const api = {
   deleteSignIn: (id: string) => send("DELETE", `/api/settings/sign-ins/${encodeURIComponent(id)}`),
   saveProject: (p: ProjectSettings & { token: string; new: boolean }) => send("PUT", `/api/settings/projects/${encodeURIComponent(p.slug)}`, p),
   deleteProject: (slug: string) => send("DELETE", `/api/settings/projects/${encodeURIComponent(slug)}`),
+  startGitHubApp: (organization: string): Promise<{ url: string; manifest: object }> => send("POST", "/api/settings/github-app", { organization }),
+  deleteGitHubApp: () => send("DELETE", "/api/settings/github-app"),
+  githubRepositories: (): Promise<Repository[]> => send("GET", "/api/settings/github-app/repositories"),
   users: (): Promise<User[]> => send("GET", "/api/users"),
   updateUser: (u: User) => send("PUT", `/api/users/${u.id}`, { admin: u.admin, blocked: u.blocked }),
 };

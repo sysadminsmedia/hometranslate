@@ -39,12 +39,13 @@ if (session === "setup") Object.assign(who, { user: null, setup: true });
 if (session === "first-day") Object.assign(who, { user: { ...admin, provider: "setup", name: "Setup" } });
 
 const settings: Settings = {
+  githubApp: session === "first-day" ? null : { name: "HomeTranslate", url: "https://github.com/apps/example", installUrl: "https://github.com/apps/example/installations/new" },
   url: "https://translate.example.com", publicRead: true, bundled: ["homebox"],
   signIns: session === "first-day" ? [] : [
     { id: "sso", name: "Example SSO", issuer: "https://auth.example.com/", clientId: "hometranslate", groupsClaim: "groups", allowedGroups: [], adminGroups: ["admins"], hasSecret: true, callback: "" },
   ],
   projects: [{ slug: "garden", git: "https://github.com/example/garden.git", branch: "main", forge: "github", apiUrl: "", deliver: "pull_request", deliverBranch: "hometranslate",
-    deliverMinutes: 15, pollMinutes: 10, commitName: "HomeTranslate", commitEmail: "hometranslate@localhost", allowBuild: true, approvals: true, bundled: "", hasToken: true }],
+    deliverMinutes: 15, pollMinutes: 10, commitName: "HomeTranslate", commitEmail: "hometranslate@localhost", allowBuild: true, approvals: true, bundled: "", app: session === "app", hasToken: true }],
 };
 const status: Status = {
   status: { commit: "5008d14b26975008d14b", syncedAt: ago(0.1), syncError: "", warnings: [], deliveredAt: ago(30), deliverError: "", pullUrl: "https://github.com/example/garden/pull/1", previewError: "", building: false },
@@ -58,6 +59,7 @@ export async function startDemo(router: Router) {
     if (at === "/api/me") return who;
     if (at === "/api/projects") return session === "empty" ? [] : [project(), project({ slug: "kitchen", name: "Kitchen", ready: false, locales: [], total: 0 })];
     if (at === "/api/settings") return JSON.parse(JSON.stringify(settings));
+    if (at === "/api/settings/github-app/repositories") return [{ full_name: "example/garden", clone_url: "https://github.com/example/garden.git", default_branch: "main" }];
     if (at === "/api/users") return [admin, sam];
     if (at.endsWith("/status")) return status;
     if (at.endsWith("/keys")) return { usages: { "plants.new": [{ file: "src/components/PlantList.vue", line: 12 }] }, preview: { scenes: [], keys: {} } };

@@ -64,12 +64,18 @@ type Project struct {
 	built string // identifies the sources of the current preview
 }
 
-func New(sp config.ServerProject, st *store.Store, dataDir, buildsDir, bundledDir string, notify func(string, any)) *Project {
+// Access is how a project gets into its repository, and who commits there.
+type Access struct {
+	Token       func(context.Context) (string, error)
+	Name, Email string
+}
+
+func New(sp config.ServerProject, access Access, st *store.Store, dataDir, buildsDir, bundledDir string, notify func(string, any)) *Project {
 	dir := filepath.Join(dataDir, sp.Slug)
 	return &Project{
 		Server: sp, store: st, data: dir, builds: buildsDir, bundled: bundledDir, notify: notify,
-		repo: &gitrepo.Repo{Dir: filepath.Join(dir, "repo"), URL: sp.Git, Branch: sp.Branch, Token: sp.Token,
-			Name: sp.CommitName, Email: sp.CommitEmail},
+		repo: &gitrepo.Repo{Dir: filepath.Join(dir, "repo"), URL: sp.Git, Branch: sp.Branch, Token: access.Token,
+			Name: access.Name, Email: access.Email},
 		syncNow: make(chan struct{}, 1), deliverNow: make(chan struct{}, 1),
 		status: Status{Warnings: []string{}},
 	}
@@ -386,7 +392,7 @@ func (p *Project) send(ctx context.Context) (pull string, sent int, err error) {
 		batch := pending[:n]
 		pending = pending[n:]
 		if who[0] == "" || who[1] == "" {
-			who = [2]string{p.Server.CommitName, p.Server.CommitEmail}
+			who = [2]string{p.repo.Name, p.repo.Email}
 		}
 		langs, err := p.apply(spec, batch)
 		if err != nil {
@@ -409,7 +415,11 @@ func (p *Project) send(ctx context.Context) (pull string, sent int, err error) {
 	if err := p.repo.Push(ctx, p.Server.DeliverBranch, true); err != nil {
 		return "", 0, err
 	}
-	api, err := forge.NewClient(p.Server.Forge, p.Server.Git, p.Server.APIURL, p.Server.Token)
+	token, err := p.repo.Token(ctx)
+	if err != nil {
+		return "", 0, err
+	}
+	api, err := forge.NewClient(p.Server.Forge, p.Server.Git, p.Server.APIURL, token)
 	if err != nil {
 		return "", 0, err
 	}

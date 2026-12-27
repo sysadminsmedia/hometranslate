@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api, type Project, type Settings, type Status, type User } from "./api";
+import GitHubApp from "./GitHubApp.vue";
 import AdminProject from "./AdminProject.vue";
 import { t, type Key } from "./i18n";
 import ProjectForm from "./ProjectForm.vue";
@@ -15,7 +16,7 @@ const settings = ref<Settings>();
 const site = ref({ url: "", publicRead: true });
 const route = useRoute();
 const router = useRouter();
-const tabs: Record<string, Key> = { projects: "projects.title", "sign-in": "admin.sign_in", site: "admin.site", people: "admin.people" };
+const tabs: Record<string, Key | ""> = { projects: "projects.title", github: "", "sign-in": "admin.sign_in", site: "admin.site", people: "admin.people" };
 const columns: Key[] = ["admin.name", "admin.provider", "admin.joined", "admin.is_admin", "admin.is_blocked"];
 const tab = computed(() => String(route.params.tab || "projects"));
 watch(() => route.fullPath, () => load());
@@ -49,7 +50,7 @@ async function change(u: User, patch: Partial<User>) {
       {{ settings?.signIns.length ? t("admin.setup_sign_in") : t("admin.setup_no_sign_in") }}
       <a v-for="l in me.logins" :key="l.url" :href="l.url + (l.url.includes('?') ? '&' : '?') + 'next=/admin'" class="button">{{ t("app.sign_in_with", { name: l.name }) }}</a>
     </p>
-    <nav class="tabs" :aria-label="t('app.admin')"><RouterLink v-for="(name, id) in tabs" :key="id" :to="`/admin/${id}`" :aria-current="tab === id || (id === 'projects' && tab === 'new-project') ? 'page' : undefined">{{ t(name) }}</RouterLink></nav>
+    <nav class="tabs" :aria-label="t('app.admin')"><RouterLink v-for="(name, id) in tabs" :key="id" :to="`/admin/${id}`" :aria-current="tab === id || (id === 'projects' && tab === 'new-project') ? 'page' : undefined">{{ name ? t(name) : "GitHub" }}</RouterLink></nav>
     <template v-if="settings && tab === 'projects'">
       <section v-if="route.params.slug === undefined">
         <div class="head"><h1>{{ t("projects.title") }}</h1><RouterLink to="/admin/new-project" class="button main">{{ t("projects.add") }}</RouterLink></div>
@@ -75,8 +76,9 @@ async function change(u: User, patch: Partial<User>) {
     <section v-if="settings && tab === 'new-project'">
       <p class="back"><RouterLink to="/admin/projects">{{ t("admin.all_projects") }}</RouterLink></p>
       <div class="head"><h1>{{ t("admin.new_project") }}</h1></div>
-      <div class="settings"><ProjectForm :bundled="settings.bundled" @added="slug => router.replace(`/admin/projects/${slug}`)" /></div>
+      <div class="settings"><ProjectForm :bundled="settings.bundled" :app="settings.githubApp" @added="slug => router.replace(`/admin/projects/${slug}`)" /></div>
     </section>
+    <GitHubApp v-if="settings && tab === 'github'" :key="edits" :app="settings.githubApp" :used="settings.projects.some(p => p.app)" @saved="reload" />
     <template v-if="settings">
       <section v-if="tab === 'sign-in'">
         <h1>{{ t("admin.sign_in") }}</h1>

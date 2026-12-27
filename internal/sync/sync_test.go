@@ -55,7 +55,7 @@ func setup(t *testing.T) (*Project, *store.Store, func(files map[string]string),
 	}
 	show := func(ref, file string) string { return git("-C", bare, "show", ref+":"+file) }
 	p := New(config.ServerProject{Slug: "t" + strings.ToLower(filepath.Base(dir)) + time.Now().Format("150405.000000"), Git: bare, Branch: "main",
-		Deliver: config.DeliverPush, CommitName: "Bot", CommitEmail: "bot@x"}, st, filepath.Join(dir, "data"), filepath.Join(dir, "builds"), "", func(string, any) {})
+		Deliver: config.DeliverPush, CommitName: "Bot", CommitEmail: "bot@x"}, Access{Name: "Bot", Email: "bot@x"}, st, filepath.Join(dir, "data"), filepath.Join(dir, "builds"), "", func(string, any) {})
 	return p, st, push, show
 }
 
@@ -318,8 +318,8 @@ func TestProjectsKeepApart(t *testing.T) {
 	write(filepath.Join(builds, "one/out/index.html"))
 	write(filepath.Join(builds, "two/out/index.html"))
 	write(filepath.Join(outside, "keep"))
-	one := New(config.ServerProject{Slug: "one"}, nil, data, builds, "", nil)
-	two := New(config.ServerProject{Slug: "two"}, nil, data, builds, "", nil)
+	one := New(config.ServerProject{Slug: "one"}, Access{}, nil, data, builds, "", nil)
+	two := New(config.ServerProject{Slug: "two"}, Access{}, nil, data, builds, "", nil)
 	for _, name := range []string{"../../two/out/index.html", "../out/../../two/out/index.html", "/etc/hosts"} {
 		if f, err := one.OpenPreview(name); err == nil {
 			t.Fatalf("opened %s", f.Name())
@@ -329,7 +329,7 @@ func TestProjectsKeepApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	one.Forget()
-	New(config.ServerProject{Slug: "linked"}, nil, data, builds, "", nil).Forget()
+	New(config.ServerProject{Slug: "linked"}, Access{}, nil, data, builds, "", nil).Forget()
 	if _, err := os.Stat(filepath.Join(builds, "one")); err == nil {
 		t.Fatal("the removed project's build is still there")
 	}

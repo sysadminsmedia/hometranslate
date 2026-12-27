@@ -1,6 +1,10 @@
 package gitrepo
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,5 +28,29 @@ func TestCommitNames(t *testing.T) {
 		if got := strings.TrimSpace(string(out)); got != want {
 			t.Fatalf("%q became %q, want %q", name, got, want)
 		}
+	}
+}
+
+// A token that changes over time is asked for each time, and goes to git.
+func TestToken(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, pass, _ := r.BasicAuth()
+		got = append(got, pass)
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	n := 0
+	r := &Repo{Dir: filepath.Join(t.TempDir(), "x"), URL: srv.URL + "/a/b.git", Branch: "main", Token: func(context.Context) (string, error) {
+		n++
+		return fmt.Sprint("token", n), nil
+	}}
+	for range 2 {
+		if _, err := r.Update(t.Context()); err == nil || strings.Contains(err.Error(), "token") {
+			t.Fatal("unexpected:", err)
+		}
+	}
+	if strings.Join(got, " ") != "token1 token2" {
+		t.Fatal(got)
 	}
 }

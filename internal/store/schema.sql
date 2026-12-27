@@ -129,3 +129,16 @@ DO $$ BEGIN
         CREATE UNIQUE INDEX users_identity ON users (provider, issuer, subject);
     END IF;
 END $$;
+
+-- The site's own GitHub App, once an admin has created one.
+CREATE TABLE IF NOT EXISTS github_app (
+    one            boolean PRIMARY KEY DEFAULT true CHECK (one),
+    id             bigint NOT NULL,
+    slug           text NOT NULL,
+    name           text NOT NULL,
+    url            text NOT NULL,
+    bot_id         bigint NOT NULL,
+    private_key    bytea NOT NULL,
+    webhook_secret bytea NOT NULL
+);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS app boolean NOT NULL DEFAULT false;

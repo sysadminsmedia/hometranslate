@@ -132,6 +132,7 @@ type ServerProject struct {
 	Branch         string   `json:"branch"`
 	Forge          string   `json:"forge"` // github, forgejo or ""
 	APIURL         string   `json:"apiUrl"`
+	App            bool     `json:"app"` // use the site's GitHub App rather than a token
 	Token          string   `json:"-"`
 	WebhookSecret  string   `json:"-"`
 	Deliver        Delivery `json:"deliver"`
@@ -146,6 +147,18 @@ type ServerProject struct {
 	// Bundled names a ready-made settings folder that comes with HomeTranslate,
 	// used until the repository has its own.
 	Bundled string `json:"bundled"`
+}
+
+// DefaultEmail signs commits that nobody in particular made.
+const DefaultEmail = "hometranslate@localhost"
+
+// Repo is the repository as owner/name, the way GitHub identifies it.
+func (p *ServerProject) Repo() string {
+	u, err := url.Parse(p.Git)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git")
 }
 
 // Validate fills in defaults. Repositories on the server's own disk are only for
@@ -168,10 +181,16 @@ func (p *ServerProject) Validate(local bool) error {
 	}
 	p.Branch, p.Deliver = cmp.Or(p.Branch, "main"), cmp.Or(p.Deliver, DeliverOff)
 	p.DeliverBranch = cmp.Or(p.DeliverBranch, "hometranslate")
-	p.CommitName, p.CommitEmail = cmp.Or(p.CommitName, "HomeTranslate"), cmp.Or(p.CommitEmail, "hometranslate@localhost")
+	p.CommitName, p.CommitEmail = cmp.Or(p.CommitName, "HomeTranslate"), cmp.Or(p.CommitEmail, DefaultEmail)
 	p.DeliverMinutes, p.PollMinutes = cmp.Or(p.DeliverMinutes, 15), cmp.Or(p.PollMinutes, 10)
 	if web && u.Host == "github.com" {
 		p.Forge = "github"
+	}
+	if p.App {
+		if !web || u.Scheme != "https" || u.Host != "github.com" || strings.Count(p.Repo(), "/") != 1 {
+			return errors.New("The GitHub App only works with repositories on github.com.")
+		}
+		p.Token, p.APIURL = "", "" // its access is for github.com and nowhere else
 	}
 	if min(p.DeliverMinutes, p.PollMinutes) < 1 || max(p.DeliverMinutes, p.PollMinutes) > 7*24*60 {
 		return errors.New("Intervals must be between a minute and a week.")
@@ -197,8 +216,8 @@ func (p *ServerProject) Validate(local bool) error {
 	default:
 		return errors.New("That choice does not exist.")
 	}
-	if p.Deliver != DeliverOff && p.Token == "" && web {
-		return errors.New("Sending translations to the repository needs an access token.")
+	if p.Deliver != DeliverOff && p.Token == "" && !p.App && web {
+		return errors.New("Sending translations to the repository needs an access token or the GitHub App.")
 	}
 	if p.Deliver == DeliverPR {
 		if p.Forge == "" {

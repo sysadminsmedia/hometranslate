@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"hometranslate/internal/config"
+	"hometranslate/internal/forge"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -72,6 +73,8 @@ type Settings struct {
 	config.Site
 	SignIns  []config.SignIn
 	Projects []config.ServerProject
+	// GitHubApp is nil until one is connected.
+	GitHubApp *GitHubApp
 	// NoAdmin means nobody can administer the site through a real sign-in.
 	NoAdmin bool
 }
@@ -97,18 +100,51 @@ func (s *Store) Settings(ctx context.Context, v *Vault) (Settings, error) {
 		return out, err
 	}
 	rows, err = s.db.Query(ctx, `SELECT slug, git, branch, forge, api_url, token, webhook_secret, deliver, deliver_branch, deliver_minutes,
-		poll_minutes, commit_name, commit_email, allow_build, approvals, bundled FROM projects ORDER BY slug`)
+		poll_minutes, commit_name, commit_email, allow_build, approvals, bundled, app FROM projects ORDER BY slug`)
 	if err != nil {
 		return out, err
 	}
 	out.Projects, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (p config.ServerProject, err error) {
 		var token, hook []byte
 		err = r.Scan(&p.Slug, &p.Git, &p.Branch, &p.Forge, &p.APIURL, &token, &hook, &p.Deliver, &p.DeliverBranch, &p.DeliverMinutes,
-			&p.PollMinutes, &p.CommitName, &p.CommitEmail, &p.AllowBuild, &p.Approvals, &p.Bundled)
+			&p.PollMinutes, &p.CommitName, &p.CommitEmail, &p.AllowBuild, &p.Approvals, &p.Bundled, &p.App)
 		p.Token, p.WebhookSecret = v.open(token, "token "+p.Slug), v.open(hook, "webhook "+p.Slug)
 		return p, err
 	})
+	if err != nil {
+		return out, err
+	}
+	var app GitHubApp
+	var key, hook []byte
+	err = s.db.QueryRow(ctx, `SELECT id, slug, name, url, bot_id, private_key, webhook_secret FROM github_app`).
+		Scan(&app.ID, &app.Slug, &app.Name, &app.URL, &app.BotID, &key, &hook)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, nil
+	}
+	app.Key, app.WebhookSecret = v.open(key, "github app key"), v.open(hook, "github app webhook")
+	out.GitHubApp = &app
 	return out, err
+}
+
+type GitHubApp forge.NewApp
+
+// InstallURL is where its owner chooses the repositories it may use.
+func (a GitHubApp) InstallURL() string { return a.URL + "/installations/new" }
+
+// BotIdentity is the name and address GitHub shows as the app itself.
+func (a GitHubApp) BotIdentity() (name, email string) {
+	return a.Slug + "[bot]", fmt.Sprintf("%d+%s[bot]@users.noreply.github.com", a.BotID, a.Slug)
+}
+
+func (s *Store) SaveGitHubApp(ctx context.Context, v *Vault, a GitHubApp) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO github_app (id, slug, name, url, bot_id, private_key, webhook_secret) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		a.ID, a.Slug, a.Name, a.URL, a.BotID, v.seal(a.Key, "github app key"), v.seal(a.WebhookSecret, "github app webhook"))
+	return err
+}
+
+func (s *Store) DeleteGitHubApp(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM github_app`)
+	return err
 }
 
 func (s *Store) SaveSite(ctx context.Context, x config.Site) error {
@@ -146,15 +182,15 @@ func (s *Store) DeleteSignIn(ctx context.Context, id string) error {
 
 func (s *Store) SaveProject(ctx context.Context, v *Vault, p config.ServerProject) error {
 	_, err := s.db.Exec(ctx, `INSERT INTO projects (slug, git, branch, forge, api_url, token, webhook_secret, deliver, deliver_branch,
-			deliver_minutes, poll_minutes, commit_name, commit_email, allow_build, approvals, bundled)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+			deliver_minutes, poll_minutes, commit_name, commit_email, allow_build, approvals, bundled, app)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		ON CONFLICT (slug) DO UPDATE SET git = excluded.git, branch = excluded.branch, forge = excluded.forge, api_url = excluded.api_url,
 			token = excluded.token, webhook_secret = excluded.webhook_secret, deliver = excluded.deliver, deliver_branch = excluded.deliver_branch,
 			deliver_minutes = excluded.deliver_minutes, poll_minutes = excluded.poll_minutes, commit_name = excluded.commit_name,
 			commit_email = excluded.commit_email, allow_build = excluded.allow_build,
-			approvals = excluded.approvals, bundled = excluded.bundled`,
+			approvals = excluded.approvals, bundled = excluded.bundled, app = excluded.app`,
 		p.Slug, p.Git, p.Branch, p.Forge, p.APIURL, v.seal(p.Token, "token "+p.Slug), v.seal(p.WebhookSecret, "webhook "+p.Slug), p.Deliver, p.DeliverBranch,
-		p.DeliverMinutes, p.PollMinutes, p.CommitName, p.CommitEmail, p.AllowBuild, p.Approvals, p.Bundled)
+		p.DeliverMinutes, p.PollMinutes, p.CommitName, p.CommitEmail, p.AllowBuild, p.Approvals, p.Bundled, p.App)
 	return err
 }
 

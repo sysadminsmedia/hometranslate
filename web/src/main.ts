@@ -16,7 +16,7 @@ const router = createRouter({
   routes: [
     { path: "/", component: Projects },
     { path: "/admin/:tab(projects)/:slug/:page(settings)?", component: Admin },
-    { path: "/admin/:tab(projects|new-project|sign-in|site|people)?", component: Admin },
+    { path: "/admin/:tab(projects|new-project|github|sign-in|site|people)?", component: Admin },
     { path: "/:project", component: Languages, props: true },
     { path: "/:project/:locale", component: Editor, props: true },
     { path: "/:rest(.*)", redirect: "/" },

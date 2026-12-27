@@ -147,12 +147,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/settings/sign-ins/{id}", admin(s.deleteSignIn))
 	mux.HandleFunc("PUT /api/settings/projects/{slug}", admin(s.saveProject))
 	mux.HandleFunc("DELETE /api/settings/projects/{slug}", admin(s.deleteProject))
+	mux.HandleFunc("POST /api/settings/github-app", admin(s.startGitHubApp))
+	mux.HandleFunc("DELETE /api/settings/github-app", admin(s.deleteGitHubApp))
+	mux.HandleFunc("GET /api/settings/github-app/repositories", admin(s.githubRepositories))
+	mux.HandleFunc("GET /auth/github-app", s.finishGitHubApp)
 	mux.HandleFunc("/", s.app)
 
 	// Browsers say where a request came from; writes from other sites are refused.
 	guarded := http.NewCrossOriginProtection().Handler(s.withUser(mux))
 	root := http.NewServeMux()
 	root.HandleFunc("POST /webhooks/{project}", s.webhook) // signed instead
+	root.HandleFunc("POST /webhooks", s.appWebhook)
 	root.HandleFunc("GET /preview/{project}/{token}/{path...}", s.preview)
 	root.Handle("/", guarded)
 	return secureHeaders(s.frameSources(), compress(root))
@@ -190,7 +195,7 @@ func secureHeaders(frames func() string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'self'; script-src "+r.Host+"/assets/; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; "+
-			"frame-src "+frames()+"; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+			"frame-src "+frames()+"; frame-ancestors 'none'; base-uri 'none'; form-action 'self' "+githubSite+"; object-src 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		next.ServeHTTP(w, r)

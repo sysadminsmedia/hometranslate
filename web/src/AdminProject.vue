@@ -62,7 +62,7 @@ const real = (when: string) => !when.startsWith("0001");
         <RouterLink :to="`/admin/projects/${slug}`" :aria-current="page ? undefined : 'page'">{{ t("project.overview") }}</RouterLink>
         <RouterLink :to="`/admin/projects/${slug}/settings`" :aria-current="page ? 'page' : undefined">{{ t("project.settings") }}</RouterLink>
       </nav>
-      <div v-if="page === 'settings'" class="settings"><ProjectForm :key="edits" :project="saved" :bundled="settings!.bundled" @saved="changed" /></div>
+      <div v-if="page === 'settings'" class="settings"><ProjectForm :key="edits" :project="saved" :bundled="settings!.bundled" :app="settings!.githubApp" @saved="changed" /></div>
       <template v-else>
         <dl class="facts">
           <dt>{{ t("project.repository") }}</dt>
@@ -74,7 +74,8 @@ const real = (when: string) => !when.startsWith("0001");
             <button @click="act(() => api.sync(slug), t('project.checking'))">{{ t("project.check_now") }}</button>
           </dd>
           <dt>{{ t("project.webhook") }}</dt>
-          <dd>
+          <dd v-if="saved.app">{{ t("project.webhook_app") }}</dd>
+          <dd v-else>
             <Rich k="project.webhook_note" :values="{ type: 'application/json' }" />
             <p><code>{{ s.webhook.url }}</code> <button @click="copy(s.webhook.url)">{{ t("project.copy_address") }}</button> <button @click="copy(s.webhook.secret)">{{ t("project.copy_secret") }}</button></p>
           </dd>

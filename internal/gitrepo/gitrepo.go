@@ -17,8 +17,10 @@ import (
 )
 
 type Repo struct {
-	Dir, URL, Branch, Token string
-	Name, Email             string // who commits (authors are the translators)
+	Dir, URL, Branch string
+	Name, Email      string // who commits (authors are the translators)
+	// Token returns the current access token, or "". It can change over time.
+	Token func(context.Context) (string, error)
 }
 
 func (r *Repo) run(ctx context.Context, env []string, args ...string) (string, error) {
@@ -32,10 +34,17 @@ func (r *Repo) run(ctx context.Context, env []string, args ...string) (string, e
 		"GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_COMMITTER_NAME="+r.Name, "GIT_COMMITTER_EMAIL="+r.Email)
 	cfg := [][2]string{{"core.hooksPath", "/dev/null"}, {"core.quotePath", "false"}}
-	if r.Token != "" && strings.HasPrefix(r.URL, "http") {
+	token := ""
+	if r.Token != nil && strings.HasPrefix(r.URL, "http") {
+		var err error
+		if token, err = r.Token(ctx); err != nil {
+			return "", err
+		}
+	}
+	if token != "" {
 		// Through the environment, so the token never shows in a process list,
 		// and limited to this remote, so a redirect or submodule cannot take it.
-		auth := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + r.Token))
+		auth := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
 		cfg = append(cfg, [2]string{"http." + r.URL + ".extraHeader", "Authorization: Basic " + auth})
 	}
 	cmd.Env = append(cmd.Env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(cfg)))

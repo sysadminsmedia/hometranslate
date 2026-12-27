@@ -1,18 +1,23 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
-import { api, type ProjectSettings, type Settings } from "./api";
+import { computed, reactive, ref, watch } from "vue";
+import { api, type ProjectSettings, type Repository, type Settings } from "./api";
 import { Rich, t } from "./i18n";
 import { toast } from "./state";
 
-const props = defineProps<{ project?: Settings["projects"][number]; bundled: string[] }>();
+const props = defineProps<{ project?: Settings["projects"][number]; bundled: string[]; app: Settings["githubApp"] }>();
 const emit = defineEmits<{ saved: []; added: [slug: string] }>();
 const blank: ProjectSettings = { slug: "", git: "", branch: "main", forge: "", apiUrl: "", deliver: "off", deliverBranch: "hometranslate", deliverMinutes: 15, pollMinutes: 10,
-  commitName: "HomeTranslate", commitEmail: "hometranslate@localhost", allowBuild: false, approvals: false, bundled: "" };
+  commitName: "HomeTranslate", commitEmail: "hometranslate@localhost", allowBuild: false, approvals: false, bundled: "", app: !!props.app };
 const { hasToken = false, ...saved } = props.project ?? { ...blank, hasToken: false };
 const p = reactive<ProjectSettings>({ ...saved });
 const token = ref("");
 const id = (n: string) => `${props.project?.slug ?? "new"}-${n}`;
 const onGitHub = computed(() => /^https:\/\/github\.com\//.test(p.git));
+
+const throughApp = computed(() => p.app && !!props.app && onGitHub.value);
+const repositories = ref<Repository[]>([]);
+if (props.app) api.githubRepositories().then(r => { repositories.value = r; }, () => {}); // only suggestions
+watch(() => p.git, git => { const r = repositories.value.find(r => r.clone_url === git); if (r) p.branch = r.default_branch; });
 
 const error = ref("");
 const busy = ref(false);
@@ -28,7 +33,7 @@ async function run(what: () => Promise<unknown>, done: string) {
   } catch (e) { error.value = (e as Error).message; }
   busy.value = false;
 }
-const save = () => run(() => api.saveProject({ ...p, token: token.value, new: !props.project }), props.project ? t("project_form.saved") : t("project_form.added"));
+const save = () => run(() => api.saveProject({ ...p, app: throughApp.value, token: token.value, new: !props.project }), props.project ? t("project_form.saved") : t("project_form.added"));
 const sure = ref(false);
 </script>
 
@@ -39,18 +44,28 @@ const sure = ref(false);
       <div><input :id="id('slug')" v-model="p.slug" required pattern="[a-z0-9][a-z0-9\-]*" placeholder="my-app" /><small>{{ t("project_form.short_name_note") }}</small></div>
     </template>
     <label :for="id('git')">{{ t("project.repository") }}</label>
-    <div><input :id="id('git')" v-model="p.git" required placeholder="https://github.com/owner/name.git" /></div>
+    <div><input :id="id('git')" v-model="p.git" :list="id('repositories')" required placeholder="https://github.com/owner/name.git" /><datalist :id="id('repositories')"><option v-for="r in repositories" :key="r.clone_url" :value="r.clone_url" /></datalist></div>
     <label :for="id('branch')">{{ t("project_form.branch") }}</label>
     <div><input :id="id('branch')" v-model="p.branch" required /></div>
     <template v-if="!onGitHub">
       <label :for="id('forge')">{{ t("project_form.hosted_on") }}</label>
       <div><select :id="id('forge')" v-model="p.forge"><option value="">{{ t("project_form.host_other") }}</option><option value="forgejo">{{ t("project_form.host_forgejo") }}</option><option value="github">GitHub Enterprise</option></select></div>
     </template>
-    <label :for="id('token')">{{ t("project_form.token") }}</label>
-    <div>
-      <input :id="id('token')" v-model="token" type="password" autocomplete="new-password" :placeholder="hasToken ? t('common.saved_secret') : ''" />
-      <small>{{ t("project_form.token_note") }}</small>
-    </div>
+    <template v-if="onGitHub && app">
+      <label :for="id('access')">{{ t("project_form.access") }}</label>
+      <div>
+        <select :id="id('access')" v-model="p.app"><option :value="true">{{ t("project_form.access_app", { name: app.name }) }}</option><option :value="false">{{ t("project_form.access_token") }}</option></select>
+        <small v-if="p.app">{{ t("project_form.access_app_note") }} <a :href="app.installUrl" target="_blank" rel="noopener">{{ t("github.choose") }}</a></small>
+      </div>
+    </template>
+    <template v-if="!throughApp">
+      <label :for="id('token')">{{ t("project_form.token") }}</label>
+      <div>
+        <input :id="id('token')" v-model="token" type="password" autocomplete="new-password" :placeholder="hasToken ? t('common.saved_secret') : ''" />
+        <small>{{ t("project_form.token_note") }}</small>
+        <small v-if="onGitHub && !app"><Rich k="project_form.access_offer"><template #link="{ text }"><RouterLink to="/admin/github"><component :is="() => text" /></RouterLink></template></Rich></small>
+      </div>
+    </template>
 
     <label :for="id('deliver')">{{ t("project_form.send") }}</label>
     <div>

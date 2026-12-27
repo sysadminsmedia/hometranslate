@@ -215,7 +215,8 @@
     "image_status": "Badge for the whole project",
     "image_languages": "Chart of all languages",
     "image_one": "Badge for one language",
-    "image_alt": "Preview of the image"
+    "image_alt": "Preview of the image",
+    "webhook_app": "The GitHub App reports changes. There is nothing to set up."
   },
   "project_form": {
     "short_name_note": "Used in web addresses. Lowercase letters, digits and dashes.",
@@ -223,6 +224,11 @@
     "hosted_on": "Hosted on",
     "host_other": "Something else",
     "host_forgejo": "Forgejo or Gitea",
+    "access": "Access",
+    "access_app": "Through the GitHub App “{name}”",
+    "access_token": "With an access token",
+    "access_app_note": "The app must be installed on the repository.",
+    "access_offer": "<link>Connect a GitHub App</link> to do without a token.",
     "token": "Access token",
     "token_note": "Needed for private repositories and for sending translations. On GitHub, a fine-grained token that can read and write Contents and Pull requests.",
     "send": "Send translations",
@@ -278,9 +284,21 @@
     "saved": "Sign-in saved",
     "removed": "Sign-in removed"
   },
-  "errors": {
-    "offline": "The server cannot be reached. Check your connection and try again.",
-    "status": "The server answered {status}."
+  "github": {
+    "lead": "A GitHub App lets this site read repositories, push translations, open pull requests and hear about changes at once. Nobody's personal access token is involved, and it only reaches the repositories you choose.",
+    "organization": "Organization",
+    "own_account": "Your own account",
+    "organization_note": "Who the app will belong to. It can be installed on this account's repositories.",
+    "create": "Create the app on GitHub",
+    "app": "App",
+    "repositories": "Repositories it may use",
+    "none": "None yet.",
+    "choose": "Choose repositories on GitHub",
+    "disconnect": "Disconnect",
+    "in_use": "A project uses this app. Give it an access token to disconnect the app.",
+    "disconnect_note": "This site forgets the app's keys. To remove the app itself, delete it on GitHub as well.",
+    "disconnect_yes": "Disconnect it",
+    "disconnected": "GitHub App disconnected"
   },
   "checks": {
     "quote": "A quote is never closed.",
@@ -368,9 +386,24 @@
     "no_choice": "That choice does not exist.",
     "api_address": "The API address must be a web address.",
     "bad_branch": "\"{branch}\" is not a usable branch name.",
-    "needs_token": "Sending translations to the repository needs an access token.",
+    "needs_token": "Sending translations to the repository needs an access token or the GitHub App.",
     "needs_forge": "Choose whether this is GitHub or Forgejo, so pull requests can be opened.",
     "own_branch": "Pull requests need a branch of their own, because it is overwritten each time.",
-    "build_off": "The project has a preview build script, but this server does not run it. Allow it in the project's settings."
+    "build_off": "The project has a preview build script, but this server does not run it. Allow it in the project's settings.",
+    "app_exists": "A GitHub App is already connected.",
+    "app_organization": "That is not the name of a GitHub organization.",
+    "app_expired": "Creating the GitHub App took too long or was started elsewhere. Please try again.",
+    "app_failed": "The GitHub App could not be connected. Please try again.",
+    "app_used": "A project still uses the GitHub App. Give it an access token first.",
+    "app_list": "GitHub did not say which repositories the app may use. Check that the app still exists there.",
+    "app_none": "No GitHub App is connected.",
+    "app_not_installed": "The GitHub App may not use this repository yet. Add the repository to it on GitHub first.",
+    "app_no_access": "GitHub did not give the app access to this repository. If the app was installed a while ago, it may be waiting for new permissions to be accepted.",
+    "app_signature": "The signature does not match the GitHub App's webhook secret.",
+    "app_host": "The GitHub App only works with repositories on github.com."
+  },
+  "errors": {
+    "offline": "The server cannot be reached. Check your connection and try again.",
+    "status": "The server answered {status}."
   }
 }

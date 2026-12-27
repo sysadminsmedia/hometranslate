@@ -10,11 +10,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
 
 	"hometranslate/internal/config"
+	"hometranslate/internal/forge"
 	"hometranslate/internal/store"
 	"hometranslate/internal/sync"
 )
@@ -26,6 +28,7 @@ type live struct {
 	projects map[string]*sync.Project
 	order    []string
 	logins   []provider
+	app      *forge.App // nil without a GitHub App
 	stop     map[string]func()
 }
 
@@ -40,12 +43,17 @@ func (s *Server) reload(ctx context.Context) error {
 	}
 	old := s.live()
 	next := &live{Settings: set, projects: map[string]*sync.Project{}, stop: map[string]func(){}, logins: s.providers(set.SignIns)}
+	next.app = newApp(set.GitHubApp)
+	sameApp := reflect.DeepEqual(old.GitHubApp, set.GitHubApp)
+	if sameApp && old.app != nil {
+		next.app = old.app // it remembers tokens
+	}
 	var start []*sync.Project
 	for _, sp := range set.Projects {
 		p := old.projects[sp.Slug]
-		if p == nil || p.Server != sp {
+		if p == nil || p.Server != sp || sp.App && !sameApp {
 			was := p
-			p = sync.New(sp, s.store, s.env.DataDir, s.env.BuildsDir, s.env.BundledDir, s.events.Send)
+			p = sync.New(sp, next.access(sp), s.store, s.env.DataDir, s.env.BuildsDir, s.env.BundledDir, s.events.Send)
 			if was != nil {
 				old.stop[sp.Slug]() // two must never work in the same clone
 				p.Inherit(was)
@@ -165,7 +173,11 @@ func (s *Server) settings(w http.ResponseWriter, _ *http.Request) {
 	for _, f := range found {
 		bundled = append(bundled, filepath.Base(filepath.Dir(f)))
 	}
-	reply(w, map[string]any{"url": now.URL, "publicRead": now.PublicRead, "signIns": signIns, "projects": projects, "bundled": bundled})
+	var app any
+	if a := now.GitHubApp; a != nil {
+		app = map[string]string{"name": a.Name, "url": a.URL, "installUrl": a.InstallURL()}
+	}
+	reply(w, map[string]any{"githubApp": app, "url": now.URL, "publicRead": now.PublicRead, "signIns": signIns, "projects": projects, "bundled": bundled})
 }
 
 func (s *Server) saveSite(w http.ResponseWriter, r *http.Request) {
@@ -243,7 +255,7 @@ func (s *Server) saveProject(w http.ResponseWriter, r *http.Request) {
 			}
 			p.WebhookSecret = old.Server.WebhookSecret
 			if p.Token == "" {
-				if old.Server.Token != "" && (host(old.Server.Git) != host(p.Git) || host(old.Server.APIURL) != host(p.APIURL)) {
+				if !p.App && old.Server.Token != "" && (host(old.Server.Git) != host(p.Git) || host(old.Server.APIURL) != host(p.APIURL)) {
 					return refusal("Enter the access token again, because the repository moved to another server.")
 				}
 				p.Token = old.Server.Token
@@ -256,6 +268,11 @@ func (s *Server) saveProject(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := p.Validate(s.env.DevLogin && now.Local()); err != nil {
 			return refuse(err)
+		}
+		if p.App {
+			if err := s.checkInstalled(ctx, p); err != nil {
+				return err
+			}
 		}
 		if p.Bundled != "" {
 			if _, err := os.Stat(filepath.Join(s.env.BundledDir, p.Bundled, "project.yaml")); err != nil {
