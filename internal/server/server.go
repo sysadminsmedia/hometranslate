@@ -18,9 +18,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -396,7 +394,7 @@ func (s *Server) previewURL(p *sync.Project) string {
 		return u.Scheme + "://" + u.Host
 	}
 	if spec.Preview.Build != "" && p.Server.AllowBuild {
-		if _, err := sync.ReadUntrusted(p.PreviewDir(), "__ht/frame.js", 1<<20); err == nil {
+		if _, err := p.ReadPreview("__ht/frame.js", 1<<20); err == nil {
 			return "/preview/" + p.Server.Slug + "/" + previewToken(p) + "/"
 		}
 	}
@@ -469,7 +467,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 func (s *Server) keys(w http.ResponseWriter, r *http.Request) {
 	p := project(r)
 	scenes := json.RawMessage(`{"scenes":[],"keys":{}}`)
-	if b, err := sync.ReadUntrusted(p.PreviewDir(), "__ht/scenes.json", 16<<20); err == nil && json.Valid(b) {
+	if b, err := p.ReadPreview("__ht/scenes.json", 16<<20); err == nil && json.Valid(b) {
 		scenes = b
 	}
 	usages := p.Usages()
@@ -753,20 +751,14 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 	} else if strings.HasPrefix(name, "_nuxt/") || strings.HasPrefix(name, "assets/") {
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
-	root, err := os.OpenRoot(p.PreviewDir())
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer root.Close()
-	f, err := root.Open(filepath.FromSlash(name))
+	f, err := p.OpenPreview(name)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	defer f.Close()
 	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() {
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}

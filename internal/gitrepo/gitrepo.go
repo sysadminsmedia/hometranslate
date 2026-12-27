@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 )
 
 type Repo struct {
@@ -140,6 +141,25 @@ func (r *Repo) CopyTo(ctx context.Context, dir string) error {
 	return err
 }
 
+// ident drops what git does not accept in a name or address. People choose their
+// own names, and an odd one must not hold up everyone's translations.
+func ident(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '<' || r == '>' {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
+	return strings.Trim(s, " .,:;\"\\'")
+}
+
+func first(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
 // Commit records the working tree. It reports false if nothing changed.
 func (r *Repo) Commit(ctx context.Context, author, email, msg string) (bool, error) {
 	if _, err := r.run(ctx, nil, "add", "--all"); err != nil {
@@ -147,6 +167,9 @@ func (r *Repo) Commit(ctx context.Context, author, email, msg string) (bool, err
 	}
 	if s, err := r.run(ctx, nil, "status", "--porcelain"); err != nil || s == "" {
 		return false, err
+	}
+	if author, email = ident(author), ident(email); author == "" || email == "" {
+		author, email = first(ident(r.Name), "HomeTranslate"), first(ident(r.Email), "hometranslate@localhost")
 	}
 	_, err := r.run(ctx, []string{"GIT_AUTHOR_NAME=" + author, "GIT_AUTHOR_EMAIL=" + email},
 		"commit", "--quiet", "--no-gpg-sign", "--message", msg)

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -270,11 +271,70 @@ func TestWorkerIsolation(t *testing.T) {
 	if err := Work(t.Context(), t.TempDir(), "."); err == nil {
 		t.Fatal("the worker accepted a secret")
 	}
-	dir := t.TempDir()
-	outside := filepath.Join(t.TempDir(), "config.yaml")
-	_ = os.WriteFile(outside, []byte(`{"token":"x"}`), 0o600)
-	_ = os.Symlink(outside, filepath.Join(dir, "scenes.json"))
-	if b, err := ReadUntrusted(dir, "scenes.json", 1<<20); err == nil {
-		t.Fatalf("followed a link out of the build folder: %s", b)
+	builds, outside := t.TempDir(), t.TempDir()
+	_ = os.WriteFile(filepath.Join(outside, "secret"), []byte(`{"token":"x"}`), 0o600)
+	p := &Project{Server: config.ServerProject{Slug: "app"}, builds: builds}
+	src := t.TempDir()
+	// A script may swap a file, the output folder or the project's folder for a link.
+	for _, at := range []string{"app/out/secret", "app/out", "app"} {
+		_ = os.RemoveAll(filepath.Join(builds, "app"))
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(builds, at)), 0o755)
+		target := outside
+		if at == "app/out/secret" {
+			target = filepath.Join(outside, "secret")
+		}
+		if err := os.Symlink(target, filepath.Join(builds, at)); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := p.ReadPreview("secret", 1<<20); err == nil {
+			t.Fatalf("followed %s out of the build folder: %s", at, b)
+		}
+	}
+	// "app" is still a link: a job must not be written through it either.
+	if err := requestBuild(t.Context(), builds, "app", src, job{ID: "1", Script: "x"}); err == nil {
+		t.Fatal("wrote a job through a link")
+	}
+	if left, _ := os.ReadDir(outside); len(left) != 1 {
+		t.Fatalf("files appeared outside: %v", left)
+	}
+	_ = os.Remove(filepath.Join(builds, "app"))
+	_ = os.MkdirAll(filepath.Join(builds, "app/out"), 0o755)
+	if err := syscall.Mkfifo(filepath.Join(builds, "app/out/pipe"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.ReadPreview("pipe", 1<<20); err == nil {
+		t.Fatal("read a pipe")
+	}
+}
+
+func TestBuild(t *testing.T) {
+	builds, src := t.TempDir(), t.TempDir()
+	_ = os.WriteFile(filepath.Join(src, "build.sh"), []byte("#!/bin/sh\nmkdir -p $HT_OUT && cp $HT_SRC/link $HT_OUT/index.html\n"), 0o755)
+	_ = os.WriteFile(filepath.Join(src, "page"), []byte("hello"), 0o644)
+	_ = os.Symlink("page", filepath.Join(src, "link"))
+	for _, kv := range os.Environ() { // the worker refuses to start next to anything secret
+		k, _, _ := strings.Cut(kv, "=")
+		if k != "PATH" {
+			t.Setenv(k, "")
+			os.Unsetenv(k)
+		}
+	}
+	ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
+	defer stop()
+	go func() {
+		if err := Work(ctx, builds, "."); err != nil {
+			t.Error(err)
+			stop()
+		}
+	}()
+	if err := requestBuild(ctx, builds, "app", src, job{ID: "1", Script: "build.sh"}); err != nil {
+		t.Fatal(err)
+	}
+	p := &Project{Server: config.ServerProject{Slug: "app"}, builds: builds}
+	if b, err := p.ReadPreview("index.html", 100); err != nil || string(b) != "hello" {
+		t.Fatalf("%q %v", b, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(builds, "app/src-*")); len(left) != 0 {
+		t.Fatalf("left behind: %v", left)
 	}
 }

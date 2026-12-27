@@ -31,6 +31,11 @@ func parse(syn Syntax, s string) ([]node, error) {
 	return parseICU(s)
 }
 
+// edge separates what is only sometimes shown together: the options of a plural
+// or select, and the text around them. A tag that crosses one would read
+// differently from what was checked, so it never counts as a tag.
+const edge = '\x00'
+
 type summary struct {
 	args, tags map[string]bool
 	markup     strings.Builder // literal text with placeholders written as {name}
@@ -57,7 +62,11 @@ func (m *summary) walk(nodes []node) {
 				}
 			}
 			for _, o := range n.options {
+				m.markup.WriteByte(edge)
 				m.walk(o.nodes)
+			}
+			if n.options != nil {
+				m.markup.WriteByte(edge)
 			}
 		}
 	}
@@ -69,7 +78,11 @@ func summarize(nodes []node) *summary {
 	return m
 }
 
-var htmlTag = regexp.MustCompile(`<[^<>]*>`)
+var (
+	htmlTag = regexp.MustCompile(`<[^<>\x00]*>`)
+	// A “<” before anything else is ordinary text to a browser, as in "a < b".
+	openTag = regexp.MustCompile(`<([A-Za-z/!?{\x00]|$)`)
+)
 
 // Check compares a translation with its source text.
 func Check(syn Syntax, source, translation string) []Issue {
@@ -121,7 +134,7 @@ func Check(syn Syntax, source, translation string) []Issue {
 		fail("The HTML %s is not in the source text.", t)
 		return ""
 	})
-	if strings.Contains(rest, "<") && !strings.Contains(htmlTag.ReplaceAllString(src.markup.String(), ""), "<") {
+	if openTag.MatchString(rest) && translation != source {
 		fail("“<” is not in the source text.")
 	}
 

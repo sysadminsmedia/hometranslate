@@ -198,6 +198,9 @@ func (s *Server) saveSignIn(w http.ResponseWriter, r *http.Request) {
 			if in.New {
 				return refusal("There is already a sign-in with that short name.")
 			}
+			if list[i].Issuer != x.Issuer && x.ID == user(r).Provider {
+				return refusal("You are signed in with this one. Sign in another way first, so you do not lock yourself out.")
+			}
 			if x.ClientSecret == "" {
 				// A saved secret only ever goes to the provider it was entered for.
 				if host(list[i].Issuer) != host(x.Issuer) {

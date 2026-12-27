@@ -141,7 +141,7 @@ func (s *Server) oidcProvider(c config.SignIn) provider {
 			return store.User{}, nil, errDenied("Your account is not in a group that may translate here.")
 		}
 		login := first(str("preferred_username"), str("nickname"), id.Subject)
-		u := store.User{Provider: c.ID, Subject: id.Subject, Login: login, Name: first(str("name"), login), Avatar: str("picture")}
+		u := store.User{Provider: c.ID, Issuer: id.Issuer, Subject: id.Subject, Login: login, Name: first(str("name"), login), Avatar: str("picture")}
 		u.CommitEmail = s.noReply(c.ID, id.Subject)
 		var admin *bool
 		if len(c.AdminGroups) > 0 {
@@ -349,15 +349,19 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, p provider,
 		s.loginFailed(w, r, p, err)
 		return
 	}
+	if saved.Admin {
+		// There is an admin now, so every setup session has served its purpose.
+		if err := s.store.EndSetup(r.Context()); err != nil {
+			s.loginFailed(w, r, p, err)
+			return
+		}
+	}
 	token, err := s.store.NewSession(r.Context(), saved.ID)
 	if err != nil {
 		s.loginFailed(w, r, p, err)
 		return
 	}
 	if setup {
-		if err := s.store.EndSession(r.Context(), s.cookie(r, "ht_session")); err != nil {
-			slog.Error("could not end the setup session", "err", err)
-		}
 		s.mu.Lock()
 		err := s.reload(r.Context())
 		s.mu.Unlock()

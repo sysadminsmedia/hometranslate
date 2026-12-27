@@ -61,7 +61,11 @@ func (s *Server) badge(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "image/svg+xml; charset=utf-8")
 	// GitHub shows READMEs through a proxy that keeps images as long as this says.
-	h.Set("Cache-Control", "public, max-age=300")
+	if s.live().PublicRead {
+		h.Set("Cache-Control", "public, max-age=300")
+	} else {
+		h.Set("Cache-Control", "private, no-store")
+	}
 	etag := fmt.Sprintf(`W/"%x"`, sha256.Sum256([]byte(svg)))
 	h.Set("ETag", etag)
 	if r.Header.Get("If-None-Match") == etag {

@@ -4,6 +4,7 @@ package sync
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -66,7 +67,7 @@ type Project struct {
 func New(sp config.ServerProject, st *store.Store, dataDir, buildsDir, bundledDir string, notify func(string, any)) *Project {
 	dir := filepath.Join(dataDir, sp.Slug)
 	return &Project{
-		Server: sp, store: st, data: dir, builds: filepath.Join(buildsDir, sp.Slug), bundled: bundledDir, notify: notify,
+		Server: sp, store: st, data: dir, builds: buildsDir, bundled: bundledDir, notify: notify,
 		repo: &gitrepo.Repo{Dir: filepath.Join(dir, "repo"), URL: sp.Git, Branch: sp.Branch, Token: sp.Token,
 			Name: sp.CommitName, Email: sp.CommitEmail},
 		syncNow: make(chan struct{}, 1), deliverNow: make(chan struct{}, 1),
@@ -110,9 +111,6 @@ func (p *Project) Usages() map[string][]Usage {
 	defer p.mu.RUnlock()
 	return p.usages
 }
-
-// PreviewDir is where the built preview is, if this server builds one.
-func (p *Project) PreviewDir() string { return filepath.Join(p.builds, "out") }
 
 func (p *Project) update(f func(*Status)) {
 	p.mu.Lock()
@@ -504,7 +502,8 @@ func (p *Project) queueBuild(ctx context.Context, builds chan func()) {
 	}
 	if p.built == "" {
 		if old, err := os.ReadFile(filepath.Join(p.data, "preview.id")); err == nil && string(old) == id.String() {
-			if _, err := os.Stat(p.PreviewDir()); err == nil {
+			if f, err := p.OpenPreview("index.html"); err == nil {
+				f.Close()
 				p.built = id.String()
 				return
 			}
@@ -512,13 +511,8 @@ func (p *Project) queueBuild(ctx context.Context, builds chan func()) {
 	}
 
 	// Build from a copy, so a later sync cannot change files mid-build.
-	if err := os.MkdirAll(p.builds, 0o775); err != nil {
-		slog.Error("preview build", "project", p.Server.Slug, "err", err)
-		return
-	}
-	src, err := os.MkdirTemp(p.builds, "src-")
+	src, err := os.MkdirTemp(p.data, "src-")
 	if err == nil {
-		_ = os.Chmod(src, 0o755) // the worker is a different user
 		src = abs(src)
 		err = p.repo.CopyTo(ctx, src)
 	}
@@ -539,7 +533,7 @@ func (p *Project) queueBuild(ctx context.Context, builds chan func()) {
 		defer os.RemoveAll(src)
 		p.update(func(s *Status) { s.Building = true })
 		start := time.Now()
-		err := requestBuild(ctx, p.builds, job{ID: filepath.Base(src), Src: filepath.Base(src), Script: filepath.Join(config.Dir, spec.Preview.Build)})
+		err := requestBuild(ctx, p.builds, p.Server.Slug, src, job{ID: rand.Text(), Script: filepath.Join(config.Dir, spec.Preview.Build)})
 		p.update(func(s *Status) {
 			s.Building, s.PreviewError = false, ""
 			if err != nil {

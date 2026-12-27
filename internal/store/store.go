@@ -51,6 +51,7 @@ func (s *Store) Ping(ctx context.Context) error { return s.db.Ping(ctx) }
 // ---- users ----------------------------------------------------------------
 
 type User struct {
+	Issuer      string    `json:"-"` // who vouches for the account; "" for GitHub
 	ID          int64     `json:"id"`
 	Provider    string    `json:"provider"`
 	Subject     string    `json:"-"`
@@ -78,12 +79,12 @@ func scanUser(r pgx.Row) (*User, error) {
 // has no say, which leaves an admin's own choice in place.
 func (s *Store) SignIn(ctx context.Context, u User, setAdmin *bool) (*User, error) {
 	return scanUser(s.db.QueryRow(ctx, `
-		INSERT INTO users AS u (provider, subject, login, name, avatar, commit_email, admin)
-		VALUES ($1, $2, $3, $4, $5, $6, coalesce($7, false))
-		ON CONFLICT (provider, subject) DO UPDATE SET
+		INSERT INTO users AS u (provider, subject, login, name, avatar, commit_email, admin, issuer)
+		VALUES ($1, $2, $3, $4, $5, $6, coalesce($7, false), $8)
+		ON CONFLICT (provider, issuer, subject) DO UPDATE SET
 			login = excluded.login, name = excluded.name, avatar = excluded.avatar,
 			commit_email = excluded.commit_email, admin = coalesce($7, u.admin)
-		RETURNING `+userCols, u.Provider, u.Subject, u.Login, u.Name, u.Avatar, u.CommitEmail, setAdmin))
+		RETURNING `+userCols, u.Provider, u.Subject, u.Login, u.Name, u.Avatar, u.CommitEmail, setAdmin, u.Issuer))
 }
 
 func (s *Store) Users(ctx context.Context) ([]User, error) {
@@ -133,6 +134,12 @@ func (s *Store) NewSession(ctx context.Context, userID int64) (string, error) {
 func (s *Store) SessionUser(ctx context.Context, token string) (*User, error) {
 	return scanUser(s.db.QueryRow(ctx, `SELECT `+userCols+` FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > now() AND NOT u.blocked`, hash(token)))
+}
+
+// EndSetup signs out everyone who came in with a setup code.
+func (s *Store) EndSetup(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM sessions USING users u WHERE u.id = user_id AND u.provider = $1`, SetupProvider)
+	return err
 }
 
 func (s *Store) EndSession(ctx context.Context, token string) error {

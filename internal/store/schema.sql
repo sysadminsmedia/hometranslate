@@ -9,9 +9,14 @@ CREATE TABLE IF NOT EXISTS users (
     commit_email text NOT NULL,
     admin        boolean NOT NULL DEFAULT false,
     blocked      boolean NOT NULL DEFAULT false,
-    created_at   timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (provider, subject)
+    created_at   timestamptz NOT NULL DEFAULT now()
 );
+
+-- An account belongs to the issuer that vouched for it, so pointing a sign-in at
+-- another one can never hand over the accounts of the first.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS issuer text NOT NULL DEFAULT '';
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_provider_subject_key;
+CREATE UNIQUE INDEX IF NOT EXISTS users_identity ON users (provider, issuer, subject);
 
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash bytea PRIMARY KEY,
