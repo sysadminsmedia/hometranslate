@@ -30,6 +30,8 @@ func TestCheck(t *testing.T) {
 		{"html in one option", "{n, plural, other {'<b>'x'</b>'}}", "{n, plural, one {'<b>'y'</b>'} other {'<b>'z'</b>'}}", ICU, "", false},
 		{"less than", "a and b", "a '<' b", ICU, "", false},
 		{"unfinished html, source has a less than", "a '<' b", "'<'img src=x onerror=alert(1) ", ICU, "“<”", true},
+		{"vue html through a link", "a", "<@:common.app onerror=x", Vue, "“<”", true},
+		{"vue html through a changed link", "a", "<@.lower:common.app", Vue, "“<”", true},
 		{"vue html across forms", "<b>a</b> | b", "<b | img src=x>", Vue, "“<”", true},
 		{"unquoted html", "Save", "<b>Speichern</b>", ICU, "<b>", true},
 		{"spacing", "Name: ", "Name:", ICU, "spacing", false},

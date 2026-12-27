@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { api } from "./api";
+import { Rich, t } from "./i18n";
 import { loadMe } from "./state";
 
 const router = useRouter();
@@ -20,14 +21,14 @@ async function go() {
 
 <template>
   <main class="page">
-    <h1>Set up HomeTranslate</h1>
-    <p class="lead">Enter the setup code from the end of the server's log. It proves that you run this server.</p>
+    <h1>{{ t("setup.title") }}</h1>
+    <p class="lead">{{ t("setup.lead") }}</p>
     <form class="form" @submit.prevent="go">
-      <label for="code">Setup code</label>
+      <label for="code">{{ t("setup.code") }}</label>
       <div><input id="code" v-model="code" required autocomplete="off" spellcheck="false" size="30" /></div>
-      <span>Address</span>
-      <p>This site will be known as <b>{{ here }}</b>. If people reach it at another address, open it there first.</p>
-      <div class="end"><p v-if="error" class="notice bad" role="alert">{{ error }}</p><button class="main">Continue</button></div>
+      <span>{{ t("setup.address") }}</span>
+      <p><Rich k="setup.address_note" :values="{ address: here }" /></p>
+      <div class="end"><p v-if="error" class="notice bad" role="alert">{{ error }}</p><button class="main">{{ t("setup.continue") }}</button></div>
     </form>
   </main>
 </template>

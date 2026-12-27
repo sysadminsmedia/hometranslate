@@ -3,6 +3,7 @@ import "./style.css";
 import { createApp } from "vue";
 import { createMemoryHistory, createRouter, createWebHistory } from "vue-router";
 import App from "./App.vue";
+import { startLanguage } from "./i18n";
 import Admin from "./Admin.vue";
 import Editor from "./Editor.vue";
 import Projects from "./Projects.vue";
@@ -25,6 +26,7 @@ const router = createRouter({
 async function start() {
   if (demo) await (await import("./demo")).startDemo(router);
   else connect();
+  await startLanguage();
   await loadMe().catch(e => toast(e.message, true));
   createApp(App).use(router).mount("#app");
 }

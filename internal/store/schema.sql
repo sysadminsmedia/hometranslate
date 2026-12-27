@@ -12,12 +12,6 @@ CREATE TABLE IF NOT EXISTS users (
     created_at   timestamptz NOT NULL DEFAULT now()
 );
 
--- An account belongs to the issuer that vouched for it, so pointing a sign-in at
--- another one can never hand over the accounts of the first.
-ALTER TABLE users ADD COLUMN IF NOT EXISTS issuer text NOT NULL DEFAULT '';
-ALTER TABLE users DROP CONSTRAINT IF EXISTS users_provider_subject_key;
-CREATE UNIQUE INDEX IF NOT EXISTS users_identity ON users (provider, issuer, subject);
-
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash bytea PRIMARY KEY,
     user_id    bigint NOT NULL REFERENCES users ON DELETE CASCADE,
@@ -122,3 +116,16 @@ CREATE TABLE IF NOT EXISTS projects (
     approvals       boolean NOT NULL,
     bundled         text NOT NULL
 );
+
+-- An account belongs to the issuer that vouched for it, so pointing a sign-in at
+-- another one can never hand over the accounts of the first. Accounts from before
+-- this was recorded belong to the issuer their sign-in has now.
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT FROM information_schema.columns
+                   WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'issuer') THEN
+        ALTER TABLE users ADD COLUMN issuer text NOT NULL DEFAULT '';
+        UPDATE users u SET issuer = rtrim(i.issuer, '/') FROM sign_ins i WHERE i.id = u.provider;
+        ALTER TABLE users DROP CONSTRAINT IF EXISTS users_provider_subject_key;
+        CREATE UNIQUE INDEX users_identity ON users (provider, issuer, subject);
+    END IF;
+END $$;

@@ -1,3 +1,5 @@
+import { language } from "./i18n";
+import { intlTag } from "./locale";
 import { languageName } from "./state";
 
 // Languages software is commonly translated into, and the regional forms that
@@ -25,7 +27,7 @@ export function missingLanguages(have: string[], source: string) {
       const name = languageName(c);
       return { code: underscore ? c.replace("-", "_") : c, label: own && own !== name && own !== c ? `${name} / ${own}` : name };
     })
-    .sort((a, b) => a.label.localeCompare(b.label, "en"));
+    .sort((a, b) => a.label.localeCompare(b.label, intlTag(language.value)));
   const mine = new Set(navigator.languages.flatMap(l => [norm(l), base(l)]));
   const yours = rows.filter(r => mine.has(norm(r.code)));
   return { yours, others: rows.filter(r => !yours.includes(r)) };

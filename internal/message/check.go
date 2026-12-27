@@ -81,7 +81,7 @@ func summarize(nodes []node) *summary {
 var (
 	htmlTag = regexp.MustCompile(`<[^<>\x00]*>`)
 	// A “<” before anything else is ordinary text to a browser, as in "a < b".
-	openTag = regexp.MustCompile(`<([A-Za-z/!?{\x00]|$)`)
+	openTag = regexp.MustCompile(`<([A-Za-z/!?{@\x00]|$)`)
 )
 
 // Check compares a translation with its source text.

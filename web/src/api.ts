@@ -1,3 +1,5 @@
+import { fromServer, t } from "./i18n";
+
 export interface Issue { error: boolean; text: string }
 export interface Str {
   key: string; source: string; value: string | null; upstream?: string; sourceAt?: string;
@@ -39,12 +41,12 @@ const http: Transport = async (method, path, body) => {
   try {
     r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
   } catch {
-    throw new ApiError("The server cannot be reached. Check your connection and try again.", 0);
+    throw new ApiError(t("errors.offline"), 0);
   }
   const text = await r.text();
   let data: any = {};
   try { data = text ? JSON.parse(text) : {}; } catch { /* handled below */ }
-  if (!r.ok) throw new ApiError(data.error || `The server answered ${r.status}.`, r.status, data);
+  if (!r.ok) throw new ApiError(data.error ? fromServer(data.error) : t("errors.status", { status: r.status }), r.status, data);
   return data;
 };
 

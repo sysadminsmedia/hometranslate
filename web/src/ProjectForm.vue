@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from "vue";
 import { api, type ProjectSettings, type Settings } from "./api";
+import { Rich, t } from "./i18n";
 import { toast } from "./state";
 
 const props = defineProps<{ project?: Settings["projects"][number]; bundled: string[] }>();
@@ -27,71 +28,71 @@ async function run(what: () => Promise<unknown>, done: string) {
   } catch (e) { error.value = (e as Error).message; }
   busy.value = false;
 }
-const save = () => run(() => api.saveProject({ ...p, token: token.value, new: !props.project }), props.project ? "Project saved" : "Project added");
+const save = () => run(() => api.saveProject({ ...p, token: token.value, new: !props.project }), props.project ? t("project_form.saved") : t("project_form.added"));
 const sure = ref(false);
 </script>
 
 <template>
   <form class="form" @submit.prevent="save">
     <template v-if="!project">
-      <label :for="id('slug')">Short name</label>
-      <div><input :id="id('slug')" v-model="p.slug" required pattern="[a-z0-9][a-z0-9\-]*" placeholder="my-app" /><small>Used in web addresses. Lowercase letters, digits and dashes.</small></div>
+      <label :for="id('slug')">{{ t("common.short_name") }}</label>
+      <div><input :id="id('slug')" v-model="p.slug" required pattern="[a-z0-9][a-z0-9\-]*" placeholder="my-app" /><small>{{ t("project_form.short_name_note") }}</small></div>
     </template>
-    <label :for="id('git')">Repository</label>
+    <label :for="id('git')">{{ t("project.repository") }}</label>
     <div><input :id="id('git')" v-model="p.git" required placeholder="https://github.com/owner/name.git" /></div>
-    <label :for="id('branch')">Branch</label>
+    <label :for="id('branch')">{{ t("project_form.branch") }}</label>
     <div><input :id="id('branch')" v-model="p.branch" required /></div>
     <template v-if="!onGitHub">
-      <label :for="id('forge')">Hosted on</label>
-      <div><select :id="id('forge')" v-model="p.forge"><option value="">Something else</option><option value="forgejo">Forgejo or Gitea</option><option value="github">GitHub Enterprise</option></select></div>
+      <label :for="id('forge')">{{ t("project_form.hosted_on") }}</label>
+      <div><select :id="id('forge')" v-model="p.forge"><option value="">{{ t("project_form.host_other") }}</option><option value="forgejo">{{ t("project_form.host_forgejo") }}</option><option value="github">GitHub Enterprise</option></select></div>
     </template>
-    <label :for="id('token')">Access token</label>
+    <label :for="id('token')">{{ t("project_form.token") }}</label>
     <div>
-      <input :id="id('token')" v-model="token" type="password" autocomplete="new-password" :placeholder="hasToken ? 'Saved. Type to replace it' : ''" />
-      <small>Needed for private repositories and for sending translations. On GitHub, a fine-grained token that can read and write Contents and Pull requests.</small>
+      <input :id="id('token')" v-model="token" type="password" autocomplete="new-password" :placeholder="hasToken ? t('common.saved_secret') : ''" />
+      <small>{{ t("project_form.token_note") }}</small>
     </div>
 
-    <label :for="id('deliver')">Send translations</label>
+    <label :for="id('deliver')">{{ t("project_form.send") }}</label>
     <div>
-      <select :id="id('deliver')" v-model="p.deliver"><option value="off">Not yet, only collect them</option><option value="pull_request">As a pull request</option><option value="push">Straight to the branch</option></select>
-      <label v-if="p.deliver !== 'off'" class="inline">every <input v-model.number="p.deliverMinutes" type="number" min="1" max="10080" required /> minutes</label>
+      <select :id="id('deliver')" v-model="p.deliver"><option value="off">{{ t("project_form.send_off") }}</option><option value="pull_request">{{ t("project_form.send_pull") }}</option><option value="push">{{ t("project_form.send_push") }}</option></select>
+      {{ " " }}<label v-if="p.deliver !== 'off'" class="inline"><Rich k="project_form.every" :values="{ minutes: p.deliverMinutes || 0 }"><template #input><input v-model.number="p.deliverMinutes" type="number" min="1" max="10080" required /></template></Rich></label>
     </div>
-    <span>Approvals</span>
-    <div><label class="check"><input v-model="p.approvals" type="checkbox" /> Only send translations a reviewer has approved</label></div>
+    <span>{{ t("project.approvals") }}</span>
+    <div><label class="check"><input v-model="p.approvals" type="checkbox" /> {{ t("project_form.approvals") }}</label></div>
 
-    <span>Live preview</span>
-    <div><label class="check"><input v-model="p.allowBuild" type="checkbox" /> Show texts in the app's real interface</label><small>Compiles the repository's Vue code, in the build container, for the translator's browser to show. The app itself is not run or hosted.</small></div>
+    <span>{{ t("preview.title") }}</span>
+    <div><label class="check"><input v-model="p.allowBuild" type="checkbox" /> {{ t("project_form.preview") }}</label><small>{{ t("project_form.preview_note") }}</small></div>
     <template v-if="bundled.length">
-      <label :for="id('bundled')">Settings to use</label>
+      <label :for="id('bundled')">{{ t("project_form.bundled") }}</label>
       <div>
-        <select :id="id('bundled')" v-model="p.bundled"><option value="">Only the repository's own</option><option v-for="b in bundled" :key="b" :value="b">The ones included for {{ b }}</option></select>
-        <small>A repository describes its files in <code>.hometranslate/project.yaml</code>. Included ones are used until it has that file.</small>
+        <select :id="id('bundled')" v-model="p.bundled"><option value="">{{ t("project_form.bundled_none") }}</option><option v-for="b in bundled" :key="b" :value="b">{{ t("project_form.bundled_one", { name: b }) }}</option></select>
+        <small><Rich k="project_form.bundled_note" :values="{ file: '.hometranslate/project.yaml' }" /></small>
       </div>
     </template>
 
     <details class="more">
-      <summary>More settings</summary>
+      <summary>{{ t("project_form.more") }}</summary>
       <div class="form">
-        <label :for="id('poll')">Check for changes</label>
-        <div><label class="inline">every <input :id="id('poll')" v-model.number="p.pollMinutes" type="number" min="1" max="10080" required /> minutes, in case a webhook is missed</label></div>
-        <label :for="id('name')">Commit as</label>
-        <div><input :id="id('name')" v-model="p.commitName" /> <input v-model="p.commitEmail" aria-label="Commit email" /><small>Translators stay the authors of their own commits.</small></div>
-        <label :for="id('db')">Pull request branch</label>
+        <label :for="id('poll')">{{ t("project_form.poll") }}</label>
+        <div><label class="inline"><Rich k="project_form.poll_every" :values="{ minutes: p.pollMinutes || 0 }"><template #input><input :id="id('poll')" v-model.number="p.pollMinutes" type="number" min="1" max="10080" required /></template></Rich></label></div>
+        <label :for="id('name')">{{ t("project_form.commit_as") }}</label>
+        <div><input :id="id('name')" v-model="p.commitName" /> <input v-model="p.commitEmail" :aria-label="t('project_form.commit_email')" /><small>{{ t("project_form.commit_note") }}</small></div>
+        <label :for="id('db')">{{ t("project_form.pull_branch") }}</label>
         <div><input :id="id('db')" v-model="p.deliverBranch" /></div>
-        <label :for="id('api')">API address</label>
-        <div><input :id="id('api')" v-model="p.apiUrl" type="url" placeholder="Worked out from the repository" /></div>
+        <label :for="id('api')">{{ t("project_form.api") }}</label>
+        <div><input :id="id('api')" v-model="p.apiUrl" type="url" :placeholder="t('project_form.api_default')" /></div>
       </div>
     </details>
 
     <div class="end">
       <p v-if="error" class="notice bad" role="alert">{{ error }}</p>
-      <button class="main" :disabled="busy">{{ project ? "Save project" : "Add project" }}</button>
+      <button class="main" :disabled="busy">{{ project ? t("project_form.save") : t("projects.add") }}</button>
       <template v-if="project">
-        <button v-if="!sure" type="button" @click="sure = true">Remove project</button>
+        <button v-if="!sure" type="button" @click="sure = true">{{ t("project_form.remove") }}</button>
         <span v-else class="notice">
-          Stops translating it here. Its translations are kept, and come back if you add it again as “{{ project.slug }}”.
-          <button type="button" :disabled="busy" @click="run(() => api.deleteProject(project!.slug), 'Project removed')">Remove it</button>
-          <button type="button" @click="sure = false">Keep it</button>
+          {{ t("project_form.remove_note", { slug: project.slug }) }}
+          <button type="button" :disabled="busy" @click="run(() => api.deleteProject(project!.slug), t('project_form.removed'))">{{ t("project_form.remove_yes") }}</button>
+          <button type="button" @click="sure = false">{{ t("project_form.remove_no") }}</button>
         </span>
       </template>
     </div>

@@ -163,12 +163,29 @@ func readUntrusted(builds, name string, limit int64) ([]byte, error) {
 
 // OpenPreview opens a file of the built preview.
 func (p *Project) OpenPreview(name string) (*os.File, error) {
-	return openUntrusted(p.builds, filepath.Join(p.Server.Slug, "out", filepath.FromSlash(name)))
+	name, err := p.inPreview(name)
+	if err != nil {
+		return nil, err
+	}
+	return openUntrusted(p.builds, name)
+}
+
+// inPreview keeps a name from climbing into another project's folder.
+func (p *Project) inPreview(name string) (string, error) {
+	name = filepath.FromSlash(name)
+	if !filepath.IsLocal(name) {
+		return "", fs.ErrNotExist
+	}
+	return filepath.Join(p.Server.Slug, "out", name), nil
 }
 
 // ReadPreview reads a file of the built preview, up to a size.
 func (p *Project) ReadPreview(name string, limit int64) ([]byte, error) {
-	return readUntrusted(p.builds, filepath.Join(p.Server.Slug, "out", name), limit)
+	name, err := p.inPreview(name)
+	if err != nil {
+		return nil, err
+	}
+	return readUntrusted(p.builds, name, limit)
 }
 
 // Work is the build worker: it runs jobs found below builds until ctx ends.

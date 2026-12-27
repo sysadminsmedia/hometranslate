@@ -120,7 +120,7 @@ func (s *Store) SaveSignIn(ctx context.Context, v *Vault, x config.SignIn) error
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// Another issuer has other accounts; nobody stays signed in from the old one.
 		if _, err := tx.Exec(ctx, `DELETE FROM sessions USING users u, sign_ins i
-			WHERE u.id = user_id AND u.provider = i.id AND i.id = $1 AND i.issuer <> $2`, x.ID, x.Issuer); err != nil {
+			WHERE u.id = user_id AND u.provider = i.id AND i.id = $1 AND rtrim(i.issuer, '/') <> rtrim($2, '/')`, x.ID, x.Issuer); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO sign_ins (id, name, issuer, client_id, client_secret, groups_claim, allowed_groups, admin_groups)

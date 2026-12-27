@@ -9,6 +9,20 @@ import (
 	"hometranslate/internal/store"
 )
 
+func TestMainLanguage(t *testing.T) {
+	for _, list := range [][]store.Locale{nil, {{Code: "af"}, {Code: "zh-CN"}}, {{Code: "en", Translated: 1}}} {
+		n := 0
+		for _, l := range withMain(list, "en", 9) {
+			if l.Code == "en" && l.Translated == 9 {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%v: the main language is listed %d times", list, n)
+		}
+	}
+}
+
 func TestBadges(t *testing.T) {
 	hostile := `</title><script>alert(1)</script>&"`
 	for name, svg := range map[string]string{

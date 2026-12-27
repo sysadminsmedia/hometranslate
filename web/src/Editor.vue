@@ -2,11 +2,13 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api, ApiError, type Keys, type Project, type Str } from "./api";
+import { t, type Key } from "./i18n";
+import { remembered } from "./locale";
 import { check } from "./message";
 import Panel from "./Panel.vue";
 import Preview from "./Preview.vue";
 import Row from "./Row.vue";
-import { languageName, me, on, remembered, toast } from "./state";
+import { languageName, me, on, toast } from "./state";
 
 const props = defineProps<{ project: string; locale: string }>();
 const route = useRoute();
@@ -50,7 +52,7 @@ const tests: Record<Filter, (s: Str) => boolean> = {
   broken: s => !!s.issues?.some(i => i.error),
   view: s => inView.value.has(s.key),
 };
-const labels: Record<Filter, string> = { all: "All", todo: "To do", review: "To review", outdated: "Outdated", conflict: "To settle", broken: "Broken", view: "On this screen" };
+const labels: Record<Filter, Key> = { all: "filters.all", todo: "filters.todo", review: "filters.review", outdated: "filters.outdated", conflict: "filters.conflict", broken: "filters.broken", view: "filters.view" };
 const counts = computed(() => Object.fromEntries((Object.keys(tests) as Filter[]).map(f => [f, strings.value.filter(tests[f]).length])) as Record<Filter, number>);
 const filters = computed(() => (Object.keys(labels) as Filter[]).filter(f => f === "all" || f === "todo" || f === filter.value || (f === "view" ? !flat.value && info.value?.preview : counts.value[f])));
 
@@ -83,7 +85,7 @@ function reveal() {
   else if ((i + 1) * ROW > el.scrollTop + el.clientHeight) el.scrollTop = (i + 1) * ROW - el.clientHeight;
 }
 
-const empty = computed(() => (loading.value ? "Loading texts" : search.value ? `Nothing contains “${search.value}”.` : filter.value === "todo" ? "Everything is translated." : filter.value === "review" ? "Nothing is waiting for approval." : "Nothing here."));
+const empty = computed(() => (loading.value ? t("editor.loading") : search.value ? t("editor.no_match", { search: search.value }) : filter.value === "todo" ? t("editor.all_translated") : filter.value === "review" ? t("editor.none_to_review") : t("editor.none")));
 
 // ---- views ----------------------------------------------------------------------
 // Either the running app with one text below it, or just the list, with the text
@@ -139,7 +141,7 @@ const usages = computed(() => (keys.value.usages[selected.value] ?? []).filter((
 
 const replace = (s: Str) => { const i = strings.value.findIndex(x => x.key === s.key); if (i >= 0 && strings.value[i]!.version <= s.version) strings.value[i] = s; };
 
-const canApprove = computed(() => !!info.value?.approvals && info.value.reviews.some(l => l === "*" || l === props.locale));
+const canApprove = computed(() => !!info.value?.approvals && props.locale !== info.value.source && info.value.reviews.some(l => l === "*" || l === props.locale));
 const panelProps = (s: Str, info: Project) => ({ info, locale: props.locale, s, strings: strings.value, drafted: drafts.has(s.key), issues: issues.value, usages: usages.value, canApprove: canApprove.value });
 const panelEvents = {
   put: (value: string | null, approve: boolean) => { if (current.value) put(current.value, value, approve); },
@@ -161,13 +163,13 @@ async function put(s: Str, value: string | null, approve = false) {
     const i = strings.value.findIndex(x => x.key === s.key);
     strings.value[i] = theirs ?? before;
     if (value !== null && !drafts.has(s.key)) drafts.set(s.key, value);
-    toast(`${(e as Error).message} Your text is kept as a draft.`, true);
+    toast(t("editor.kept_as_draft", { reason: (e as Error).message }), true);
     if (selected.value !== s.key) select(s.key);
   }
 }
 function save(next: boolean, approve = canApprove.value) {
   const s = current.value;
-  if (!s || !me.user || blocked.value) return;
+  if (!s || !me.user || blocked.value || props.locale === info.value?.source) return;
   const value = text.value.trim() ? text.value : null;
   if (drafts.has(s.key) || s.conflict || s.sourceAt !== undefined || (approve && tests.review(s))) put(s, value, approve);
   if (next) step(1);
@@ -223,18 +225,18 @@ const done = computed(() => strings.value.filter(s => s.value).length);
   <Teleport to="#crumb">
     <RouterLink :to="`/${project}`">{{ info?.name ?? project }}</RouterLink>
     <b>{{ languageName(locale) }}</b>
-    <span v-if="strings.length">{{ done }} of {{ strings.length }}</span>
-    <span class="views" role="group" aria-label="View">
-      <button :aria-pressed="!flat" @click="show('app')">{{ info?.preview ? "In the app" : "One at a time" }}</button>
-      <button :aria-pressed="flat" @click="show('list')">List</button>
+    <span v-if="strings.length">{{ t("editor.progress", { done, total: strings.length }) }}</span>
+    <span class="views" role="group" :aria-label="t('editor.view')">
+      <button :aria-pressed="!flat" @click="show('app')">{{ info?.preview ? t("editor.view_app") : t("editor.view_single") }}</button>
+      <button :aria-pressed="flat" @click="show('list')">{{ t("editor.view_list") }}</button>
     </span>
   </Teleport>
-  <main v-if="error" class="page"><p class="notice bad">{{ error }} <button @click="load">Try again</button></p></main>
+  <main v-if="error" class="page"><p class="notice bad">{{ error }} <button @click="load">{{ t('common.try_again') }}</button></p></main>
   <main v-else class="editor" :class="{ alone: !flat && !info?.preview, flat }">
-    <section class="list" aria-label="Texts">
-      <input ref="find" v-model="search" type="search" placeholder="Find text or key" aria-label="Find text or key" title="Ctrl K" />
+    <section class="list" :aria-label="t('editor.texts')">
+      <input ref="find" v-model="search" type="search" :placeholder="t('editor.find')" :aria-label="t('editor.find')" title="Ctrl K" />
       <div class="filters">
-        <button v-for="f in filters" :key="f" :aria-pressed="filter === f" @click="filter = f">{{ labels[f] }} <small>{{ counts[f] }}</small></button>
+        <button v-for="f in filters" :key="f" :aria-pressed="filter === f" @click="filter = f">{{ t(labels[f]) }} <small>{{ counts[f] }}</small></button>
       </div>
       <div v-if="flat" ref="scroller" class="rows flow">
         <template v-for="key in list" :key="key">

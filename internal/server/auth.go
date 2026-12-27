@@ -141,7 +141,7 @@ func (s *Server) oidcProvider(c config.SignIn) provider {
 			return store.User{}, nil, errDenied("Your account is not in a group that may translate here.")
 		}
 		login := first(str("preferred_username"), str("nickname"), id.Subject)
-		u := store.User{Provider: c.ID, Issuer: id.Issuer, Subject: id.Subject, Login: login, Name: first(str("name"), login), Avatar: str("picture")}
+		u := store.User{Provider: c.ID, Issuer: strings.TrimRight(id.Issuer, "/"), Subject: id.Subject, Login: login, Name: first(str("name"), login), Avatar: str("picture")}
 		u.CommitEmail = s.noReply(c.ID, id.Subject)
 		var admin *bool
 		if len(c.AdminGroups) > 0 {

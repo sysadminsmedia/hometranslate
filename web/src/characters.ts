@@ -1,12 +1,13 @@
 // Characters that are awkward to type, offered as buttons above the translation.
-import { intlTag } from "./state";
+import { t, type Key } from "./i18n";
+import { intlTag } from "./locale";
 
 export interface Char { text: string; label: string; name: string }
-const names: Record<string, string> = {
-  "\u00a0": "Non-breaking space", "\u202f": "Narrow non-breaking space", "…": "Ellipsis", "–": "En dash", "—": "Em dash", "’": "Apostrophe",
-  "\u200e": "Left-to-right mark", "\u200f": "Right-to-left mark", "\u200c": "Zero-width non-joiner", "\u2011": "Non-breaking hyphen",
-  "¿": "Opening question mark", "¡": "Opening exclamation mark", "·": "Middle dot", "،": "Arabic comma", "؛": "Arabic semicolon", "؟": "Arabic question mark",
-  "״": "Gershayim", "׳": "Geresh", "、": "Ideographic comma", "。": "Ideographic full stop", "，": "Full-width comma",
+const names: Record<string, Key> = {
+  "\u00a0": "characters.nbsp", "\u202f": "characters.thin_nbsp", "…": "characters.ellipsis", "–": "characters.en_dash", "—": "characters.em_dash", "’": "characters.apostrophe",
+  "\u200e": "characters.lrm", "\u200f": "characters.rlm", "\u200c": "characters.zwnj", "\u2011": "characters.nb_hyphen",
+  "¿": "characters.question_open", "¡": "characters.exclamation_open", "·": "characters.middle_dot", "،": "characters.arabic_comma", "؛": "characters.arabic_semicolon", "؟": "characters.arabic_question",
+  "״": "characters.gershayim", "׳": "characters.geresh", "、": "characters.ideographic_comma", "。": "characters.ideographic_stop", "，": "characters.fullwidth_comma",
 };
 // What cannot be seen on a button gets a short name instead.
 const labels: Record<string, string> = { "\u00a0": "nbsp", "\u202f": "thin nbsp", "\u200e": "LRM", "\u200f": "RLM", "\u200c": "ZWNJ", "\u2011": "nb‑" };
@@ -35,5 +36,5 @@ const groups: [string, string][] = [
 export function characters(locale: string): Char[] {
   const lang = intlTag(locale).split("-")[0]!;
   const own = groups.find(([langs]) => langs.split(" ").includes(lang))?.[1] ?? english;
-  return [...common, ...own].map(text => ({ text, label: labels[text] ?? text, name: names[text] ?? "Quotation mark" }));
+  return [...common, ...own].map(text => ({ text, label: labels[text] ?? text, name: t(names[text] ?? "characters.quotation_mark") }));
 }

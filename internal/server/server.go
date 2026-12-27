@@ -401,6 +401,21 @@ func (s *Server) previewURL(p *sync.Project) string {
 	return ""
 }
 
+// locales lists every language of a project. The main one is always complete.
+func (s *Server) locales(ctx context.Context, p *sync.Project, total int) ([]store.Locale, error) {
+	list, err := s.store.Locales(ctx, p.Server.Slug)
+	if spec := p.Spec(); err == nil && spec != nil {
+		list = withMain(list, spec.Source, total)
+	}
+	return list, err
+}
+
+func withMain(list []store.Locale, code string, total int) []store.Locale {
+	list = slices.DeleteFunc(list, func(l store.Locale) bool { return l.Code == code })
+	i, _ := slices.BinarySearchFunc(list, code, func(l store.Locale, c string) int { return strings.Compare(l.Code, c) })
+	return slices.Insert(list, i, store.Locale{Code: code, Translated: total})
+}
+
 func (s *Server) info(ctx context.Context, p *sync.Project, u *store.User) (projectInfo, error) {
 	out := projectInfo{Slug: p.Server.Slug, Name: p.Server.Slug, Locales: []localeInfo{}, Reviews: []string{}}
 	spec := p.Spec()
@@ -419,7 +434,7 @@ func (s *Server) info(ctx context.Context, p *sync.Project, u *store.User) (proj
 	if out.Total, err = s.store.SourceCount(ctx, out.Slug); err != nil {
 		return out, err
 	}
-	locales, err := s.store.Locales(ctx, out.Slug)
+	locales, err := s.locales(ctx, p, out.Total)
 	if err != nil {
 		return out, err
 	}
@@ -497,8 +512,13 @@ func (s *Server) strings(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	spec := p.Spec()
 	out := make([]stringInfo, len(list))
 	for i, x := range list {
+		if spec != nil && r.PathValue("locale") == spec.Source {
+			out[i].String = store.String{Key: x.Key, Source: x.Source, Value: &x.Source}
+			continue
+		}
 		out[i] = s.withIssues(p, x)
 	}
 	reply(w, out)
@@ -584,12 +604,12 @@ func (s *Server) addLocale(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	spec := project(r).Spec()
-	if spec == nil || !config.ValidLocale(in.Code) || strings.EqualFold(in.Code, spec.Source) {
+	if spec == nil || !config.ValidLocale(in.Code) {
 		problem(w, http.StatusBadRequest, "Use a language code such as pt-BR.")
 		return
 	}
 	slug := project(r).Server.Slug
-	have, err := s.store.Locales(r.Context(), slug)
+	have, err := s.locales(r.Context(), project(r), 0)
 	if err != nil {
 		fail(w, err)
 		return

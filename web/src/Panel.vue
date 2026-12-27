@@ -4,8 +4,10 @@
 import { computed, ref, watch } from "vue";
 import { characters } from "./characters";
 import { api, type Change, type Issue, type Project, type Str } from "./api";
+import { Rich, t } from "./i18n";
+import { dir, intlTag } from "./locale";
 import { examples, parts, shape } from "./message";
-import { ago, dir, intlTag, languageName, me } from "./state";
+import { ago, languageName, me } from "./state";
 
 const props = defineProps<{ info: Project; locale: string; s: Str; strings: Str[]; drafted: boolean; issues: Issue[]; usages: { file: string; line: number }[]; canApprove: boolean }>();
 const text = defineModel<string>("text", { required: true });
@@ -15,6 +17,8 @@ const emit = defineEmits<{ put: [value: string | null, approve: boolean]; save: 
 const field = ref<HTMLTextAreaElement>();
 defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) });
 
+const isMain = computed(() => props.locale === props.info.source);
+const may = computed(() => !!me.user && !isMain.value);
 const blocked = computed(() => props.issues.some(i => i.error));
 const args = computed(() => [...shape(props.s.source, props.info.syntax).args.keys()]);
 const samples = computed(() => (blocked.value ? [] : examples(text.value || props.s.source, text.value ? props.locale : props.info.source, props.info.syntax)));
@@ -45,13 +49,13 @@ watch(() => props.s.key, () => { changes.value = undefined; });
 </script>
 
 <template>
-  <section class="edit" aria-label="Translation">
+  <section class="edit" :aria-label="t('panel.translation')">
     <div class="col">
       <h2>{{ languageName(info.source) }}</h2>
-      <p class="source" :lang="info.source"><template v-for="(p, i) in parts(s.source)" :key="i"><code v-if="p.arg">{{ p.text }}</code><template v-else>{{ p.text }}</template></template></p>
+      <p class="source" :lang="info.source" :dir="dir(info.source)"><template v-for="(p, i) in parts(s.source)" :key="i"><code v-if="p.arg">{{ p.text }}</code><template v-else>{{ p.text }}</template></template></p>
       <p v-if="s.sourceAt !== undefined" class="notice">
-        The {{ languageName(info.source) }} text changed since this was translated. It was: <q>{{ s.sourceAt }}</q>
-        <button v-if="me.user && !drafted" @click="emit('put', s.value, false)">Translation is still right</button>
+        <Rich k="panel.source_changed" :values="{ language: languageName(info.source), text: s.sourceAt }" />
+        <button v-if="may && !drafted" @click="emit('put', s.value, false)">{{ t("panel.still_right") }}</button>
       </p>
       <p class="where">
         <span class="key">{{ s.key }}</span>
@@ -64,44 +68,45 @@ watch(() => props.s.key, () => { changes.value = undefined; });
     <div class="col">
       <div class="over">
         <h2><label for="translation">{{ languageName(locale) }}</label></h2>
-        <div v-if="me.user" class="chars" role="group" aria-label="Special characters">
+        <div v-if="may" class="chars" role="group" :aria-label="t('panel.special_characters')">
           <button v-for="c in chars" :key="c.text" :title="c.name" :aria-label="c.name" :class="{ word: c.label.length > 2 }" @mousedown.prevent @click="insert(c.text)">{{ c.label }}</button>
         </div>
       </div>
       <div v-if="s.conflict" class="notice">
-        This was changed both here and in the repository. In the repository it is now:
-        <q :lang="intlTag(locale)">{{ s.upstream ?? "(removed)" }}</q>
-        <span v-if="me.user" class="actions"><button @click="emit('put', s.value, canApprove)">Keep ours</button><button @click="emit('put', s.upstream ?? null, false)">Use the repository's</button></span>
+        {{ t("panel.conflict") }}
+        <q :lang="intlTag(locale)">{{ s.upstream ?? t("panel.removed") }}</q>
+        <span v-if="may" class="actions"><button @click="emit('put', s.value, canApprove)">{{ t("panel.keep_ours") }}</button><button @click="emit('put', s.upstream ?? null, false)">{{ t("panel.use_theirs") }}</button></span>
       </div>
       <div v-else-if="waiting" class="notice">
-        {{ s.value === null ? "Removed" : "Written" }} by {{ s.by ?? "someone" }}{{ s.at ? " " + ago(s.at) : "" }}, waiting for approval.
-        <template v-if="s.upstream !== undefined">Until then the repository keeps: <q :lang="intlTag(locale)">{{ s.upstream }}</q></template>
-        <span v-if="me.user && !drafted" class="actions"><button @click="emit('put', s.upstream ?? null, false)">{{ s.upstream === undefined ? "Remove this translation" : "Go back to the repository's" }}</button></span>
+        {{ !s.by || !s.at ? t("panel.waiting") : t(s.value === null ? "panel.removed_waiting" : "panel.written_waiting", { name: s.by, when: ago(s.at) }) }}
+        <template v-if="s.upstream !== undefined">{{ t("panel.until_then") }} <q :lang="intlTag(locale)">{{ s.upstream }}</q></template>
+        <span v-if="may && !drafted" class="actions"><button @click="emit('put', s.upstream ?? null, false)">{{ s.upstream === undefined ? t("panel.remove") : t("panel.go_back") }}</button></span>
       </div>
-      <p v-else-if="info.approvals && s.pending" class="notice">Approved by {{ s.approvedBy }}. Changing it means it needs approving again.</p>
-      <textarea id="translation" ref="field" v-model="text" :lang="intlTag(locale)" :dir="dir(locale)" :readonly="!me.user" :aria-invalid="blocked" aria-describedby="issues" spellcheck="true"
-        :placeholder="me.user ? 'Type the translation' : 'Sign in to translate'"></textarea>
+      <p v-else-if="isMain" class="notice">{{ t("panel.main_language") }}</p>
+      <p v-else-if="info.approvals && s.pending" class="notice">{{ t("panel.approved", { name: s.approvedBy }) }}</p>
+      <textarea id="translation" ref="field" v-model="text" :lang="intlTag(locale)" :dir="dir(locale)" :readonly="!may" :aria-invalid="blocked" aria-describedby="issues" spellcheck="true"
+        :placeholder="may ? t('panel.type_here') : t('app.sign_in_first')"></textarea>
       <ul v-if="issues.length" id="issues" class="issues"><li v-for="i in issues" :key="i.text" :class="{ bad: i.error }">{{ i.text }}</li></ul>
-      <div v-if="me.user" class="actions">
-        <button class="main" :disabled="blocked" title="Ctrl Enter" @click="emit('save', true, canApprove)">{{ canApprove ? "Approve and next" : "Save and next" }}</button>
-        <button v-if="canApprove && drafted" :disabled="blocked" @click="emit('save', true, false)">Save without approving</button>
-        <button v-if="drafted" @click="emit('discard')">Discard draft</button>
-        <span v-if="args.length" class="args">Insert <button v-for="a in args" :key="a" @mousedown.prevent @click="insert(`{${a}}`)">{{ "{" + a + "}" }}</button></span>
+      <div v-if="may" class="actions">
+        <button class="main" :disabled="blocked" title="Ctrl Enter" @click="emit('save', true, canApprove)">{{ canApprove ? t("panel.approve_next") : t("panel.save_next") }}</button>
+        <button v-if="canApprove && drafted" :disabled="blocked" @click="emit('save', true, false)">{{ t("panel.save_only") }}</button>
+        <button v-if="drafted" @click="emit('discard')">{{ t("panel.discard") }}</button>
+        <span v-if="args.length" class="args">{{ t("panel.insert") }}{{ " " }}<button v-for="a in args" :key="a" @mousedown.prevent @click="insert(`{${a}}`)">{{ "{" + a + "}" }}</button></span>
       </div>
     </div>
     <aside class="col help">
       <template v-if="samples.length">
-        <h2>How it reads</h2>
+        <h2>{{ t("panel.how_it_reads") }}</h2>
         <dl><template v-for="e in samples" :key="e.when"><dt>{{ e.when }}</dt><dd :lang="intlTag(locale)">{{ e.text }}</dd></template></dl>
       </template>
-      <template v-if="twins.length && me.user">
-        <h2>Same text elsewhere</h2>
-        <button v-for="t in twins" :key="t.key" class="use" :title="t.key" @click="text = t.value!">{{ t.value }}</button>
+      <template v-if="twins.length && may">
+        <h2>{{ t("panel.same_elsewhere") }}</h2>
+        <button v-for="o in twins" :key="o.key" class="use" :title="o.key" @click="text = o.value!">{{ o.value }}</button>
       </template>
       <details :open="history" @toggle="history = ($event.target as HTMLDetailsElement).open">
-        <summary>History</summary>
-        <p v-if="changes && !changes.length" class="quiet">No changes since it was imported.</p>
-        <ol><li v-for="c in changes" :key="c.at"><q>{{ c.value ?? "(cleared)" }}</q> <small>{{ c.by ?? "Repository" }}, {{ ago(c.at) }}</small></li></ol>
+        <summary>{{ t("panel.history") }}</summary>
+        <p v-if="changes && !changes.length" class="quiet">{{ t("panel.no_changes") }}</p>
+        <ol><li v-for="c in changes" :key="c.at"><q>{{ c.value ?? t("panel.cleared") }}</q> <small>{{ c.by ?? t("panel.repository") }}, {{ ago(c.at) }}</small></li></ol>
       </details>
     </aside>
   </section>

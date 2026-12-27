@@ -90,7 +90,12 @@ func (p *Project) Inherit(old *Project) {
 // Forget deletes the clone and the preview.
 func (p *Project) Forget() {
 	_ = os.RemoveAll(p.data)
-	_ = os.RemoveAll(p.builds)
+	// The folder is shared, so remove only this project's part of it, and a link
+	// left in its place rather than what that points to.
+	if root, err := os.OpenRoot(p.builds); err == nil {
+		_ = root.RemoveAll(p.Server.Slug)
+		root.Close()
+	}
 }
 
 // Spec is the project's own settings, or nil before the first sync.

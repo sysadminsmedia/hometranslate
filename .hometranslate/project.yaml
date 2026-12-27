@@ -1,0 +1,9 @@
+# HomeTranslate's own texts, translated with HomeTranslate.
+name: HomeTranslate
+files: web/src/locales/{locale}.json
+source: en
+syntax: icu
+code: [web/src]
+preview:
+  build: build.sh
+  watch: [web, bridge]

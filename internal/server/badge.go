@@ -33,7 +33,7 @@ func (s *Server) badge(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	locales, err := s.store.Locales(r.Context(), p.Server.Slug)
+	locales, err := s.locales(r.Context(), p, total)
 	if err != nil {
 		fail(w, err)
 		return

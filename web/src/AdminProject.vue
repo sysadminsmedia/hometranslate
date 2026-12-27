@@ -3,6 +3,7 @@
 import { computed, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { api, type Project, type Settings, type Status, type User } from "./api";
+import { fromServer, Rich, t } from "./i18n";
 import ProjectForm from "./ProjectForm.vue";
 import { ago, languageName, me, on, toast } from "./state";
 
@@ -41,92 +42,92 @@ async function act(fn: () => Promise<unknown>, done: string) {
 }
 const reviewer = ref<{ user?: number; locale: string }>({ locale: "*" });
 async function review(userId: number, locale: string, on: boolean) {
-  await act(() => api.setReviewer(props.slug, userId, locale, on), on ? "Reviewer added" : "Reviewer removed");
+  await act(() => api.setReviewer(props.slug, userId, locale, on), on ? t("project.reviewer_added") : t("project.reviewer_removed"));
   await loadStatus().catch(() => {});
 }
 const image = ref("status"); // which README image
 const imageUrl = computed(() => `${location.origin}/badge/${props.slug}/${encodeURIComponent(image.value)}.svg`);
 const markdown = computed(() => `[![Translation status](${imageUrl.value})](${location.origin}/${props.slug})`);
-const copy = (t: string) => act(() => navigator.clipboard.writeText(t), "Copied");
-const real = (t: string) => !t.startsWith("0001");
+const copy = (what: string) => act(() => navigator.clipboard.writeText(what), t("project.copied"));
+const real = (when: string) => !when.startsWith("0001");
 </script>
 
 <template>
   <section>
-    <p class="back"><RouterLink to="/admin/projects">All projects</RouterLink></p>
-    <p v-if="error" class="notice bad">{{ error }} <button @click="load">Try again</button></p>
+    <p class="back"><RouterLink to="/admin/projects">{{ t("admin.all_projects") }}</RouterLink></p>
+    <p v-if="error" class="notice bad">{{ error }} <button @click="load">{{ t('common.try_again') }}</button></p>
     <template v-if="p && s && saved">
-      <div class="head"><h1>{{ p.name }}</h1><RouterLink v-if="p.ready" :to="`/${slug}`" class="button">Translate</RouterLink></div>
+      <div class="head"><h1>{{ p.name }}</h1><RouterLink v-if="p.ready" :to="`/${slug}`" class="button">{{ t("project.translate") }}</RouterLink></div>
       <nav class="tabs" :aria-label="p.name">
-        <RouterLink :to="`/admin/projects/${slug}`" :aria-current="page ? undefined : 'page'">Overview</RouterLink>
-        <RouterLink :to="`/admin/projects/${slug}/settings`" :aria-current="page ? 'page' : undefined">Settings</RouterLink>
+        <RouterLink :to="`/admin/projects/${slug}`" :aria-current="page ? undefined : 'page'">{{ t("project.overview") }}</RouterLink>
+        <RouterLink :to="`/admin/projects/${slug}/settings`" :aria-current="page ? 'page' : undefined">{{ t("project.settings") }}</RouterLink>
       </nav>
       <div v-if="page === 'settings'" class="settings"><ProjectForm :key="edits" :project="saved" :bundled="settings!.bundled" @saved="changed" /></div>
       <template v-else>
         <dl class="facts">
-          <dt>Repository</dt>
+          <dt>{{ t("project.repository") }}</dt>
           <dd>
-            <template v-if="s.status.syncError"><p class="notice bad">{{ s.status.syncError }}</p></template>
-            <template v-else-if="s.status.commit">Up to date with {{ s.branch }} at <code>{{ s.status.commit.slice(0, 10) }}</code>, checked {{ ago(s.status.syncedAt) }}</template>
-            <template v-else>Reading for the first time</template>
-            <p v-for="w in s.status.warnings" :key="w" class="notice">{{ w }}</p>
-            <button @click="act(() => api.sync(slug), 'Checking the repository')">Check now</button>
+            <template v-if="s.status.syncError"><p class="notice bad">{{ fromServer(s.status.syncError) }}</p></template>
+            <template v-else-if="s.status.commit"><Rich k="project.up_to_date" :values="{ branch: s.branch, commit: s.status.commit.slice(0, 10), when: ago(s.status.syncedAt) }" /></template>
+            <template v-else>{{ t("admin.first_read") }}</template>
+            <p v-for="w in s.status.warnings" :key="w" class="notice">{{ fromServer(w) }}</p>
+            <button @click="act(() => api.sync(slug), t('project.checking'))">{{ t("project.check_now") }}</button>
           </dd>
-          <dt>Webhook</dt>
+          <dt>{{ t("project.webhook") }}</dt>
           <dd>
-            Add this to the repository so changes arrive at once. Content type <code>application/json</code>, push events only.
-            <p><code>{{ s.webhook.url }}</code> <button @click="copy(s.webhook.url)">Copy address</button> <button @click="copy(s.webhook.secret)">Copy secret</button></p>
+            <Rich k="project.webhook_note" :values="{ type: 'application/json' }" />
+            <p><code>{{ s.webhook.url }}</code> <button @click="copy(s.webhook.url)">{{ t("project.copy_address") }}</button> <button @click="copy(s.webhook.secret)">{{ t("project.copy_secret") }}</button></p>
           </dd>
-          <dt>Translations waiting</dt>
+          <dt>{{ t("project.waiting") }}</dt>
           <dd>
-            {{ s.pending }}<template v-if="s.unapproved"> ready, {{ s.unapproved }} waiting for approval</template>{{ " " }}
-            <span v-if="s.deliver === 'off'" class="quiet">Not being sent. Choose how under Settings.</span>
+            {{ s.unapproved ? t("project.waiting_approval", { ready: s.pending, unapproved: s.unapproved }) : s.pending }}{{ " " }}
+            <span v-if="s.deliver === 'off'" class="quiet">{{ t("project.not_sent") }}</span>
             <template v-else>
-              <span v-if="real(s.status.deliveredAt)" class="quiet">Last sent {{ ago(s.status.deliveredAt) }}</span>
-              <a v-if="s.status.pullUrl" :href="s.status.pullUrl" target="_blank" rel="noopener">Open pull request</a>
-              <p v-if="s.status.deliverError" class="notice bad">{{ s.status.deliverError }}</p>
-              <button :disabled="!s.pending" @click="act(() => api.deliver(slug), 'Sending translations')">Send now</button>
+              <span v-if="real(s.status.deliveredAt)" class="quiet">{{ t("project.last_sent", { when: ago(s.status.deliveredAt) }) }}{{ " " }}</span>
+              <a v-if="s.status.pullUrl" :href="s.status.pullUrl" target="_blank" rel="noopener">{{ t("project.open_pull") }}</a>
+              <p v-if="s.status.deliverError" class="notice bad">{{ fromServer(s.status.deliverError) }}</p>
+              <button :disabled="!s.pending" @click="act(() => api.deliver(slug), t('project.sending'))">{{ t("project.send_now") }}</button>
             </template>
           </dd>
-          <dt>Approvals</dt>
-          <dd v-if="!p.approvals" class="quiet">Off. Whatever translators save is sent.</dd>
+          <dt>{{ t("project.approvals") }}</dt>
+          <dd v-if="!p.approvals" class="quiet">{{ t("project.approvals_off") }}</dd>
           <dd v-else>
-            Only approved translations are sent. Admins can approve every language.
+            {{ t("project.approvals_on") }}
             <ul v-if="s.reviewers.length" class="people">
               <li v-for="r in s.reviewers" :key="r.locale + r.userId">
-                {{ r.name }} <span class="quiet">{{ r.locale === "*" ? "all languages" : languageName(r.locale) }}</span>
-                <button :aria-label="`Remove ${r.name} as a reviewer`" @click="review(r.userId, r.locale, false)">Remove</button>
+                {{ r.name }} <span class="quiet">{{ r.locale === "*" ? t("project.all_languages") : languageName(r.locale) }}</span>
+                <button :aria-label="t('project.remove_reviewer', { name: r.name })" @click="review(r.userId, r.locale, false)">{{ t("project.remove") }}</button>
               </li>
             </ul>
             <form class="add" @submit.prevent="review(reviewer.user!, reviewer.locale, true)">
-              <select v-model="reviewer.user" required aria-label="Person">
-                <option :value="undefined" disabled>Choose a person</option>
+              <select v-model="reviewer.user" required :aria-label="t('project.person')">
+                <option :value="undefined" disabled>{{ t("project.choose_person") }}</option>
                 <option v-for="u in users.filter(u => !u.blocked && !u.admin)" :key="u.id" :value="u.id">{{ u.name }} ({{ u.login }})</option>
               </select>
-              <select v-model="reviewer.locale" aria-label="Language">
-                <option value="*">All languages</option>
-                <option v-for="l in p.locales" :key="l.code" :value="l.code">{{ languageName(l.code) }}</option>
+              <select v-model="reviewer.locale" :aria-label="t('project.language')">
+                <option value="*">{{ t("project.all_languages") }}</option>
+                <option v-for="l in p.locales.filter(l => l.code !== p!.source)" :key="l.code" :value="l.code">{{ languageName(l.code) }}</option>
               </select>
-              <button>Add reviewer</button>
+              <button>{{ t("project.add_reviewer") }}</button>
             </form>
           </dd>
-          <dt>Live preview</dt>
+          <dt>{{ t("preview.title") }}</dt>
           <dd>
-            <p v-if="s.status.previewError" class="notice bad">{{ s.status.previewError }}</p>
-            <template v-else>{{ s.status.building ? "Building" : p.preview ? "Ready" : "Not available" }}</template>
+            <p v-if="s.status.previewError" class="notice bad">{{ fromServer(s.status.previewError) }}</p>
+            <template v-else>{{ s.status.building ? t("project.building") : p.preview ? t("project.ready") : t("project.unavailable") }}</template>
           </dd>
           <template v-if="p.ready">
-          <dt><label for="image">README image</label></dt>
+          <dt><label for="image">{{ t("project.image") }}</label></dt>
           <dd class="readme">
-            <p v-if="!me.publicRead" class="notice">Images only load for visitors when anyone may look at this site. See Site.</p>
+            <p v-if="!me.publicRead" class="notice">{{ t("project.image_private") }}</p>
             <select id="image" v-model="image">
-              <option value="status">Badge for the whole project</option>
-              <option value="languages">Chart of all languages</option>
-              <optgroup label="Badge for one language"><option v-for="l in p.locales" :key="l.code" :value="l.code">{{ languageName(l.code) }}</option></optgroup>
+              <option value="status">{{ t("project.image_status") }}</option>
+              <option value="languages">{{ t("project.image_languages") }}</option>
+              <optgroup :label="t('project.image_one')"><option v-for="l in p.locales" :key="l.code" :value="l.code">{{ languageName(l.code) }}</option></optgroup>
             </select>
-            <img :src="imageUrl" alt="Preview of the image" />
+            <img :src="imageUrl" :alt="t('project.image_alt')" />
             <code>{{ markdown }}</code>
-            <button @click="copy(markdown)">Copy Markdown</button>
+            <button @click="copy(markdown)">{{ t("project.copy_markdown") }}</button>
           </dd>
           </template>
         </dl>

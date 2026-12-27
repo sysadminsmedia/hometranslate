@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { Keys, Scene, Str } from "./api";
+import { t } from "./i18n";
 import { check } from "./message";
 
 const props = defineProps<{ url: string; keys: Keys["preview"]; locale: string; strings: Str[]; syntax: "icu" | "vue-i18n"; selected: string; usages: { file: string }[]; draft?: string }>();
@@ -23,7 +24,7 @@ const size = ref({ w: 1000, h: 600 });
 const width = computed(() => (phone.value ? 390 : Math.max(1280, size.value.w)));
 const scale = computed(() => Math.min(1, size.value.w / width.value));
 
-const scenes = computed<Scene[]>(() => (props.keys.scenes.length ? props.keys.scenes : routes.value.map(p => ({ id: p, title: p, group: "Pages", path: p }))));
+const scenes = computed<Scene[]>(() => (props.keys.scenes.length ? props.keys.scenes : routes.value.map(p => ({ id: p, title: p, group: t("preview.pages"), path: p }))));
 const withKey = computed(() => (props.keys.keys[props.selected] ?? []).map(id => scenes.value.find(s => s.id === id)).filter(s => !!s));
 const groups = computed(() => {
   const out = new Map<string, Scene[]>();
@@ -108,21 +109,21 @@ function choose(e: Event) {
 </script>
 
 <template>
-  <section class="preview" aria-label="Live preview">
+  <section class="preview" :aria-label="t('preview.title')">
     <div class="tools">
-      <select :value="sceneId" aria-label="Screen" @change="choose">
-        <option value="" disabled>Choose a screen</option>
-        <optgroup v-if="withKey.length" label="Shows this text"><option v-for="s in withKey" :key="s.id" :value="s.id">{{ s.title }}</option></optgroup>
+      <select :value="sceneId" :aria-label="t('preview.screen')" @change="choose">
+        <option value="" disabled>{{ t("preview.choose") }}</option>
+        <optgroup v-if="withKey.length" :label="t('preview.shows_text')"><option v-for="s in withKey" :key="s.id" :value="s.id">{{ s.title }}</option></optgroup>
         <optgroup v-for="[g, list] in groups" :key="g" :label="g"><option v-for="s in list" :key="s.id" :value="s.id">{{ s.title }}</option></optgroup>
       </select>
-      <button :aria-pressed="picking" title="Or hold Alt and click" @click="picking = !picking">Pick text on the screen</button>
-      <button :aria-pressed="phone" @click="phone = !phone">Phone size</button>
-      <span v-if="ready && elsewhere" class="quiet">This text is not on a screen that can be shown here.</span>
+      <button :aria-pressed="picking" :title="t('preview.pick_hint')" @click="picking = !picking">{{ t("preview.pick") }}</button>
+      <button :aria-pressed="phone" @click="phone = !phone">{{ t("preview.phone") }}</button>
+      <span v-if="ready && elsewhere" class="quiet">{{ t("preview.not_shown") }}</span>
     </div>
     <div ref="stage" class="stage">
-      <p v-if="!ready" class="quiet">{{ slow ? "The preview did not start. You can still translate; reload the page to try the preview again." : "Starting the app" }}</p>
-      <iframe ref="frame" :class="{ starting: !ready }" title="Live preview" :src="external ? url + '/' : url" :sandbox="external ? undefined : sandbox"
-        :style="{ width: width + 'px', height: size.h / scale + 'px', transform: `scale(${scale})`, marginLeft: phone ? (size.w - width * scale) / 2 + 'px' : 0 }"></iframe>
+      <p v-if="!ready" class="quiet">{{ slow ? t("preview.slow") : t("preview.starting") }}</p>
+      <iframe ref="frame" :class="{ starting: !ready }" :title="t('preview.title')" :src="external ? url + '/' : url" :sandbox="external ? undefined : sandbox"
+        :style="{ width: width + 'px', height: size.h / scale + 'px', transform: `scale(${scale})`, marginInlineStart: phone ? (size.w - width * scale) / 2 + 'px' : 0 }"></iframe>
     </div>
   </section>
 </template>

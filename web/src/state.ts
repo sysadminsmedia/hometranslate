@@ -1,8 +1,10 @@
-import { reactive, ref, watch } from "vue";
+import { reactive, ref } from "vue";
 import { api, type Me } from "./api";
+import { fromServer, language, t } from "./i18n";
+import { intlTag } from "./locale";
 
 export const me = reactive<Me>({ user: null, logins: [], publicRead: true, notice: "", setup: false });
-export const loadMe = async () => { Object.assign(me, await api.me()); if (me.notice) toast(me.notice, true); };
+export const loadMe = async () => { Object.assign(me, await api.me()); if (me.notice) toast(fromServer(me.notice), true); };
 
 export const toasts = ref<{ id: number; text: string; bad: boolean }[]>([]);
 let n = 0;
@@ -12,15 +14,6 @@ export function toast(text: string, bad = false) {
   setTimeout(() => dismiss(id), bad ? 9000 : 3500);
 }
 export const dismiss = (id: number) => { toasts.value = toasts.value.filter(t => t.id !== id); };
-
-/** A choice kept in this browser. Storage can be blocked, as in a sandbox. */
-export function remembered(name: string, initial: string) {
-  let v = initial;
-  try { v = localStorage.getItem("ht:" + name) ?? initial; } catch { /* use the default */ }
-  const r = ref(v);
-  watch(r, x => { try { localStorage.setItem("ht:" + name, x); } catch { /* not kept */ } });
-  return r;
-}
 
 // Live events. The stream reconnects by itself; "hello" after a reconnect means
 // something may have been missed, so listeners reload.
@@ -53,24 +46,19 @@ const unnamed: Record<string, string> = { brx: "Bodo", dz: "Dzongkha", fur: "Fri
 export function languageName(code: string, inIts = false): string {
   try {
     const tag = code.replace("_", "-");
-    const name = new Intl.DisplayNames([inIts ? tag : "en"], { type: "language", fallback: "none", languageDisplay: "standard" }).of(tag) ?? (inIts ? undefined : unnamed[tag]);
+    const name = new Intl.DisplayNames([inIts ? tag : intlTag(language.value), "en"], { type: "language", fallback: "none", languageDisplay: "standard" }).of(tag) ?? (inIts ? undefined : unnamed[tag]);
     if (name) return inIts ? name.charAt(0).toLocaleUpperCase(tag) + name.slice(1) : name;
   } catch { /* codes such as en@pirate are not standard */ }
   const [base, variant] = code.split("@");
   if (variant && base !== code) return `${languageName(base!, inIts)} (${variant})`;
   return code;
 }
-/** A code the browser's Intl functions accept. */
-export const intlTag = (code: string) => {
-  const t = code.replace("_", "-").split("@")[0]!;
-  try { return Intl.getCanonicalLocales(t)[0]!; } catch { return "en"; }
-};
-export const dir = (code: string) => (["ar", "he", "fa", "ur", "ckb", "ps", "dv", "yi"].includes(intlTag(code).split("-")[0]!) ? "rtl" : "ltr");
 export function ago(iso: string): string {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
-  const f = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  const f = new Intl.RelativeTimeFormat(intlTag(language.value), { numeric: "auto" });
   for (const [unit, size] of [["year", 31536e3], ["month", 2592e3], ["day", 86400], ["hour", 3600], ["minute", 60]] as const) {
     if (s >= size) return f.format(-Math.floor(s / size), unit);
   }
-  return "just now";
+  return t("common.just_now");
 }
+export const percent = (done: number, total: number) => new Intl.NumberFormat(intlTag(language.value), { style: "percent" }).format((total ? Math.floor((done / total) * 100) : 0) / 100);

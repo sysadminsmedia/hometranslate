@@ -307,6 +307,40 @@ func TestWorkerIsolation(t *testing.T) {
 	}
 }
 
+func TestProjectsKeepApart(t *testing.T) {
+	builds, data, outside := t.TempDir(), t.TempDir(), t.TempDir()
+	write := func(name string) {
+		_ = os.MkdirAll(filepath.Dir(name), 0o755)
+		if err := os.WriteFile(name, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(builds, "one/out/index.html"))
+	write(filepath.Join(builds, "two/out/index.html"))
+	write(filepath.Join(outside, "keep"))
+	one := New(config.ServerProject{Slug: "one"}, nil, data, builds, "", nil)
+	two := New(config.ServerProject{Slug: "two"}, nil, data, builds, "", nil)
+	for _, name := range []string{"../../two/out/index.html", "../out/../../two/out/index.html", "/etc/hosts"} {
+		if f, err := one.OpenPreview(name); err == nil {
+			t.Fatalf("opened %s", f.Name())
+		}
+	}
+	if err := os.Symlink(outside, filepath.Join(builds, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	one.Forget()
+	New(config.ServerProject{Slug: "linked"}, nil, data, builds, "", nil).Forget()
+	if _, err := os.Stat(filepath.Join(builds, "one")); err == nil {
+		t.Fatal("the removed project's build is still there")
+	}
+	if _, err := two.ReadPreview("index.html", 10); err != nil {
+		t.Fatal("removing one project removed another's preview")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "keep")); err != nil {
+		t.Fatal("removing a project followed a link")
+	}
+}
+
 func TestBuild(t *testing.T) {
 	builds, src := t.TempDir(), t.TempDir()
 	_ = os.WriteFile(filepath.Join(src, "build.sh"), []byte("#!/bin/sh\nmkdir -p $HT_OUT && cp $HT_SRC/link $HT_OUT/index.html\n"), 0o755)

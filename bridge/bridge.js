@@ -73,6 +73,20 @@ export function connectPreview({ i18n, router, parentOrigin, actions = {}, reset
     return out;
   }
 
+  // Browsers refuse codes such as en@pirate, and an app that formats dates or
+  // numbers with one falls over. "en-x-pirate" says the same and is allowed.
+  function tag(l) {
+    const [base, ...rest] = l.replaceAll("_", "-").split("@");
+    const extra = rest.join("-").replace(/[^A-Za-z0-9-]/g, "").split("-").filter(Boolean).map(s => s.slice(0, 8));
+    for (const t of [l, [base, ...(extra.length ? ["x", ...extra] : [])].join("-"), base]) {
+      try {
+        return Intl.getCanonicalLocales(t) && t;
+      } catch {
+        // try the next
+      }
+    }
+    return start;
+  }
   const setLocale = l => {
     if (g.locale && typeof g.locale === "object") g.locale.value = l;
     else g.locale = l;
@@ -253,7 +267,7 @@ export function connectPreview({ i18n, router, parentOrigin, actions = {}, reset
   let scrolledFor = "";
 
   function place() {
-    const el = picking ? hovered : focused && elementFor(focused);
+    const el = picking ? hovered : focused ? elementFor(focused) : undefined;
     const r = el?.getBoundingClientRect();
     if (!r?.width) {
       box.style.display = frame.style.display = "none";
@@ -369,7 +383,7 @@ export function connectPreview({ i18n, router, parentOrigin, actions = {}, reset
     if (parentOrigin !== "*" && e.origin !== parentOrigin) return;
     const m = e.data ?? {};
     if (m.type === "ht:messages") {
-      locale = m.locale;
+      locale = tag(m.locale);
       current = m.messages;
       apply();
     } else if (m.type === "ht:message") {
