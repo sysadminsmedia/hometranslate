@@ -36,7 +36,7 @@ type worker struct {
 
 const (
 	firstUser = 20000 // ids below 65536 also exist where containers get a limited range
-	lastUser  = 59999
+	lastUser  = 59999 // never given to a project, see killAll
 )
 
 // Places every user can write to, besides its box.
@@ -192,7 +192,7 @@ func (w *worker) userOf(project string) int {
 	if err != nil || !st.IsDir() {
 		return 0
 	}
-	if id := int(st.Sys().(*syscall.Stat_t).Uid); id >= firstUser && id <= lastUser {
+	if id := int(st.Sys().(*syscall.Stat_t).Uid); id >= firstUser && id < lastUser {
 		return id
 	}
 	return 0

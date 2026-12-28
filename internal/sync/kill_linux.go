@@ -15,7 +15,7 @@ import (
 // race against a script that keeps starting new ones. The kernel's "everything I
 // may signal" does not, so one thread briefly becomes that user to ask for it.
 func killAll(user int) error {
-	if user < firstUser || user > lastUser {
+	if user < firstUser || user >= lastUser {
 		return errors.New("not a build user")
 	}
 	for range 100 {
@@ -32,6 +32,9 @@ func killAll(user int) error {
 	return errors.New("the build left processes that do not end")
 }
 
+// killDelay gives tests time to attack the thread that does the killing.
+var killDelay time.Duration
+
 func signalAll(user int, failed chan<- syscall.Errno) {
 	// Not unlocked again, so the thread ends together with this function, and its
 	// new identity with it.
@@ -47,9 +50,14 @@ func signalAll(user int, failed chan<- syscall.Errno) {
 		return
 	}
 	// These are raw calls because Go's own would change the whole process.
-	id := uintptr(user)
-	_, _, e := syscall.RawSyscall(syscall.SYS_SETRESUID, id, id, id)
+	// Only the effective user changes to the build's: that is enough to signal its
+	// processes. They could signal this thread, and so freeze the worker, if its real
+	// or saved user were theirs too, so those become one that no build ever gets.
+	_, _, e := syscall.RawSyscall(syscall.SYS_SETRESUID, lastUser, uintptr(user), lastUser)
 	if e == 0 {
+		if killDelay > 0 {
+			time.Sleep(killDelay)
+		}
 		_, _, e = syscall.RawSyscall(syscall.SYS_KILL, ^uintptr(0), uintptr(syscall.SIGKILL), 0)
 		if e == syscall.ESRCH { // there was nothing to kill
 			e = 0

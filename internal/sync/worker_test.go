@@ -92,6 +92,19 @@ echo two > $HT_OUT/index.html
 	for range 20 { // whichever of the worker's threads does the cleaning up
 		build("two", "sleep 100 & echo two > $HT_OUT/index.html\n")
 	}
+	// Processes that try to freeze the worker in the moment it cleans up after them.
+	killDelay = 200 * time.Millisecond
+	for range 3 {
+		build("two", `
+worker=$PPID
+for i in 1 2 3 4 5 6 7 8; do
+  (while :; do for t in /proc/$worker/task/*; do kill -STOP ${t##*/} || true; done; done) > /dev/null 2>&1 &
+done
+sleep 0.1
+echo two > $HT_OUT/index.html
+`)
+	}
+	killDelay = 0
 	if st, err := os.ReadFile("/proc/self/status"); err != nil || !strings.Contains(string(st), "Uid:\t0\t0\t0\t0") {
 		t.Fatalf("the worker is no longer itself: %s", st)
 	}
