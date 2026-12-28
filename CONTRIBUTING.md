@@ -51,7 +51,8 @@ GitHub Actions runs these for every pull request. Run them yourself first:
 ```sh
 go vet ./...
 HT_TEST_DATABASE=postgres://ht:ht@127.0.0.1:5432/ht go test ./...
-cd web && pnpm build
+(cd web && pnpm build)
+scripts/test-builder.sh   # if you changed the build worker
 ```
 
 The tests need a Postgres database for `HT_TEST_DATABASE`. Without it they pass, but skip everything that touches the database.
@@ -61,7 +62,7 @@ The tests need a Postgres database for `HT_TEST_DATABASE`. Without it they pass,
 - **Keep it fast.** HomeTranslate exists because other tools felt slow. Think about a project with thousands of texts and dozens of languages.
 - **Settings belong on the site.** Admins change them there and they are stored in Postgres. Please don't add configuration files or environment variables for them.
 - **It is for any Vue project.** Anything specific to one app belongs in that app's `.hometranslate` folder or in `projects`, not in the server, `web` or `bridge`.
-- **Treat repositories and translations as untrusted.** Build scripts only ever run in the builder container. Changes to `internal/message`, `internal/sync/builder.go`, signing in or previews need tests for misuse as well.
+- **Treat repositories and translations as untrusted.** Build scripts only ever run in the builder container. Changes to `internal/message`, the build worker in `internal/sync`, signing in or previews need tests for misuse as well.
 - **Every text can be translated.** Add new ones to `web/src/locales/en.json` as ICU messages, including sentences the server shows to people. A test finds the ones you missed.
 - **Show new screens.** Add them to `.hometranslate/scenes.json`, so translators can see them.
 

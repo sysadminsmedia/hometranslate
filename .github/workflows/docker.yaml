@@ -41,6 +41,7 @@ jobs:
       - run: go test ./...
         env:
           HT_TEST_DATABASE: postgres://ht:ht@127.0.0.1:5432/ht
+      - run: scripts/test-builder.sh
 
   build:
     strategy:

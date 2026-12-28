@@ -42,7 +42,8 @@ these boundaries matter most:
 - **Translations.** Getting HTML or script past the checks and into a translated app, or having
   unapproved translations sent when approvals are on.
 - **Build scripts.** Getting from the builder container to the server, the database or their
-  secrets, or making the server read or write outside a project's folder.
+  secrets, or making the server read or write outside a project's folder. Also reading or changing
+  anything of another project, or leaving something running after a build.
 - **Previews.** Code in a preview reaching the translator's session or the page around it.
 - **Webhooks.** Having a delivery accepted without its secret.
 - **Private sites.** Seeing projects, translations or previews without signing in when visitors are
@@ -51,8 +52,8 @@ these boundaries matter most:
 These are known and intended, so they are not vulnerabilities:
 
 - People who can push to a translated repository can run code **inside the builder container**,
-  with internet access, once an admin has turned on the live preview. That includes interfering
-  with other projects' previews, because all projects share one builder.
+  with access to the network, once an admin has turned on the live preview. They can also use up
+  its build time and disk space.
 - Admins can change every setting of the site, including where translations are sent.
 - With GitHub sign-in, anyone with a GitHub account can suggest translations. Approvals exist for
   that.

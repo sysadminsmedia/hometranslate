@@ -107,13 +107,13 @@ Push this, then turn on **Show texts in the app's real interface** in the projec
 
 ## The build script
 
-It runs in the builder container, which has Bash, Git, Node.js 24, pnpm and Chromium. It has internet access, but no secrets. It must finish within 20 minutes.
+It runs in the builder container, which has Bash, Git, Node.js 24, pnpm and Chromium. It has internet access, but no secrets, and it runs as an ordinary user that only your project uses. It must finish within 20 minutes.
 
 | Variable | Meaning |
 |---|---|
 | `HT_SRC` | A copy of your repository, for this build only |
 | `HT_OUT` | Where the finished preview goes, with an `index.html` |
-| `HT_WORK` | A scratch folder that stays between builds. Create it first |
+| `HT_WORK` | A scratch folder that stays between builds, as does the home folder |
 | `HT_TOOLS` | HomeTranslate's own files, see below |
 
 | File | Purpose |

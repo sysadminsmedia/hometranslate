@@ -96,10 +96,11 @@ func (p *Project) Inherit(old *Project) {
 // Forget deletes the clone and the preview.
 func (p *Project) Forget() {
 	_ = os.RemoveAll(p.data)
-	// The folder is shared, so remove only this project's part of it, and a link
-	// left in its place rather than what that points to.
+	// The preview belongs to other users than the server, so the worker deletes it.
+	// Renaming moves only this project's part, and a link left in its place rather
+	// than what that points to.
 	if root, err := os.OpenRoot(p.builds); err == nil {
-		_ = root.RemoveAll(p.Server.Slug)
+		_ = root.Rename(p.Server.Slug, trash+rand.Text())
 		root.Close()
 	}
 }
@@ -487,7 +488,7 @@ func (p *Project) queueBuild(ctx context.Context, builds chan func()) {
 		return
 	}
 	var id strings.Builder
-	id.WriteString("sandboxed\n") // change this when old previews can no longer be shown
+	id.WriteString("boxed\n") // change this when old previews can no longer be shown
 	if dir != filepath.Join(p.repo.Dir, config.Dir) {
 		sum := sha256.New()
 		err := fs.WalkDir(os.DirFS(dir), ".", func(name string, d fs.DirEntry, err error) error {

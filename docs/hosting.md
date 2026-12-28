@@ -81,7 +81,7 @@ docker compose pull
 docker compose up -d
 ```
 
-The database is updated when the server starts. Without further settings you get the newest state of `main`. To stay on one release, set `HOMETRANSLATE_VERSION` in `.env`, for example to `1.2.3`.
+The database is updated when the server starts. Now and then `compose.yaml` itself changes too, so compare yours with the current one when you update. Without further settings you get the newest state of `main`. To stay on one release, set `HOMETRANSLATE_VERSION` in `.env`, for example to `1.2.3`.
 
 With a copy of this repository, `docker compose up -d --build` builds the images from source.
 
@@ -107,9 +107,13 @@ Without `secret.key` the translations are still fine, but tokens and client secr
 
 A build script comes from the translated repository, so anyone who can push there can run code in the builder. The builder therefore has no secrets, no access to the database and no network shared with the other containers. It only shares one folder with the server, which treats everything in it as untrusted.
 
-The builder does have internet access, to install packages. All projects share one builder, so a script can also interfere with the previews of other projects on the same site. Turn on the live preview only for repositories you trust to that extent. It is off for each project until an admin allows it.
+Projects are kept apart from each other as well. The builder runs each project's scripts as a separate Linux user without any privileges, which can only see and change that project's own files. Builds run one at a time. After each one, everything it started is stopped and its temporary files are deleted.
 
-In the browser, previews run in a sandboxed frame that cannot reach the translator's session.
+The builder starts as root inside its container so that it can switch between these users. `compose.yaml` gives it only the five capabilities this takes. It does not need Docker's socket or a privileged container, both of which would put your server at risk if a script broke out.
+
+What a script can still do is use the internet, which it needs to install packages, reach other machines on your network, and take up disk space and build time. Turn on the live preview only for repositories you trust to that extent. It is off for each project until an admin allows it.
+
+In the browser, previews run in a sandboxed frame that cannot reach the translator's session. They are served by the site itself, so they need no port or address of their own.
 
 ## Environment variables
 
@@ -131,6 +135,7 @@ Everything else is set on the site. `compose.yaml` and the images already set wh
 | What you see | What to do |
 |---|---|
 | "no build worker picked this up" | Check that the `builder` container is running: `docker compose ps` |
+| The builder keeps restarting and says it "cannot switch users" | Your `compose.yaml` is older than the images. Get the current one |
 | "the build script failed" | Read the log: `docker compose exec builder cat /builds/<project>/build.log` |
 | Signing in fails right after returning from the provider | The redirect address at the provider must match the one in the form, and the site must be opened at the address under **Admin**, **Site** |
 | Changes in the repository arrive late | The webhook is missing or failing. The site then only checks every 10 minutes |

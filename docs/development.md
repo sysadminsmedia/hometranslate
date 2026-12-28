@@ -41,6 +41,8 @@ mkdir -p builds
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/builds:/builds" ht-builder
 ```
 
+Started like this, under your own account, it does not keep projects apart from each other. That needs root in the container, as in `compose.yaml`.
+
 ## Tests
 
 ```sh
@@ -48,6 +50,8 @@ go vet ./...
 HT_TEST_DATABASE=postgres://ht:ht@127.0.0.1:5432/ht go test ./...
 cd web && pnpm build
 ```
+
+`scripts/test-builder.sh` checks in a container that the build scripts of different projects cannot touch each other.
 
 Without `HT_TEST_DATABASE`, the tests that need Postgres are skipped. `pnpm build` also checks the types. GitHub Actions runs all of this for every pull request.
 

@@ -9,11 +9,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 )
@@ -26,12 +23,15 @@ import (
 //	<builds>/<project>/job.json     written by the server, removed by the worker
 //	<builds>/<project>/src-*.tar    the sources to build, unpacked by the worker
 //	<builds>/<project>/result.json  written by the worker
-//	<builds>/<project>/out/         the finished preview
-//	<builds>/<project>/work/        the script's own cache
+//	<builds>/<project>/build.log    what the script printed
+//	<builds>/<project>/box/         all that the script itself can write to
+//	<builds>/<project>/box/out/     the finished preview
+//	<builds>/.trash-*               removed projects, deleted by the worker
 //
-// A script can put anything in that folder at any time, links included. So the
-// server only ever goes in through os.Root, which cannot be led outside it, and
-// treats whatever it reads there as hostile.
+// Projects are kept from each other too: the worker runs each one's scripts as a
+// Linux user of its own, see worker.go. A script can put anything in its box at any
+// time, links included. So the server only ever goes in through os.Root, which
+// cannot be led outside it, and treats whatever it reads there as hostile.
 type job struct {
 	ID     string `json:"id"`     // names the sources: src-<id>.tar
 	Script string `json:"script"` // path inside them
@@ -45,13 +45,15 @@ type result struct {
 const (
 	jobFile    = "job.json"
 	resultFile = "result.json"
+	boxDir     = "box"
+	trash      = ".trash-"
 	buildLimit = 20 * time.Minute
 )
 
 // put writes a file below root in one step, never through something already there.
 func put(root *os.Root, name string, write func(io.Writer) error) error {
 	tmp := name + "." + rand.Text() + ".tmp"
-	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -81,7 +83,7 @@ func requestBuild(ctx context.Context, builds, project, src string, j job) error
 	}
 	defer root.Close()
 	at := func(name string) string { return filepath.Join(project, name) }
-	if err := root.MkdirAll(project, 0o775); err != nil {
+	if err := root.MkdirAll(project, 0o711); err != nil {
 		return err
 	}
 	_ = root.Remove(at(resultFile))
@@ -109,7 +111,7 @@ func requestBuild(ctx context.Context, builds, project, src string, j job) error
 			return ctx.Err()
 		case <-tick.C:
 		}
-		if b, err := readUntrusted(builds, at(resultFile), 64<<10); err == nil {
+		if b, err := readUntrusted(builds, project, resultFile, 64<<10); err == nil {
 			var r result
 			if json.Unmarshal(b, &r) == nil && r.ID == j.ID {
 				if r.Error != "" {
@@ -129,9 +131,15 @@ func requestBuild(ctx context.Context, builds, project, src string, j job) error
 	}
 }
 
-// openUntrusted opens a regular file below the shared folder, never outside it.
-func openUntrusted(builds, name string) (*os.File, error) {
-	root, err := os.OpenRoot(builds)
+// openUntrusted opens a regular file in a folder below builds, never outside that
+// folder. The folder itself is not trusted to be in builds either.
+func openUntrusted(builds, folder, name string) (*os.File, error) {
+	all, err := os.OpenRoot(builds)
+	if err != nil {
+		return nil, err
+	}
+	defer all.Close()
+	root, err := all.OpenRoot(folder)
 	if err != nil {
 		return nil, err
 	}
@@ -148,133 +156,38 @@ func openUntrusted(builds, name string) (*os.File, error) {
 	return f, nil
 }
 
-func readUntrusted(builds, name string, limit int64) ([]byte, error) {
-	f, err := openUntrusted(builds, name)
+func readUntrusted(builds, folder, name string, limit int64) ([]byte, error) {
+	f, err := openUntrusted(builds, folder, name)
 	if err != nil {
 		return nil, err
 	}
+	return readAll(f, limit)
+}
+
+func readAll(f *os.File, limit int64) ([]byte, error) {
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err == nil && int64(len(b)) > limit {
-		err = fmt.Errorf("%s is too large", name)
+		err = fmt.Errorf("%s is too large", filepath.Base(f.Name()))
 	}
 	return b, err
 }
 
 // OpenPreview opens a file of the built preview.
 func (p *Project) OpenPreview(name string) (*os.File, error) {
-	name, err := p.inPreview(name)
-	if err != nil {
-		return nil, err
-	}
-	return openUntrusted(p.builds, name)
-}
-
-// inPreview keeps a name from climbing into another project's folder.
-func (p *Project) inPreview(name string) (string, error) {
 	name = filepath.FromSlash(name)
 	if !filepath.IsLocal(name) {
-		return "", fs.ErrNotExist
+		return nil, fs.ErrNotExist
 	}
-	return filepath.Join(p.Server.Slug, "out", name), nil
+	// The box is the root, so that a link in it cannot lead to another project's.
+	return openUntrusted(p.builds, filepath.Join(p.Server.Slug, boxDir), filepath.Join("out", name))
 }
 
 // ReadPreview reads a file of the built preview, up to a size.
 func (p *Project) ReadPreview(name string, limit int64) ([]byte, error) {
-	name, err := p.inPreview(name)
+	f, err := p.OpenPreview(name)
 	if err != nil {
 		return nil, err
 	}
-	return readUntrusted(p.builds, name, limit)
-}
-
-// Work is the build worker: it runs jobs found below builds until ctx ends.
-func Work(ctx context.Context, builds, tools string) error {
-	// A worker holding secrets defeats its purpose, so refuse to be one.
-	for _, kv := range os.Environ() {
-		k, _, _ := strings.Cut(kv, "=")
-		for _, bad := range []string{"TOKEN", "SECRET", "PASSWORD", "DATABASE"} {
-			if strings.Contains(strings.ToUpper(k), bad) {
-				return fmt.Errorf("the build worker runs untrusted scripts and must not be given %s", k)
-			}
-		}
-	}
-	builds, err := filepath.Abs(builds)
-	if err != nil {
-		return err
-	}
-	if tools, err = filepath.Abs(tools); err != nil {
-		return err
-	}
-	slog.Info("build worker ready", "builds", builds)
-	for {
-		jobs, _ := filepath.Glob(filepath.Join(builds, "*", jobFile))
-		for _, name := range jobs {
-			b, err := os.ReadFile(name)
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			_ = os.Remove(name)
-			var j job
-			if err == nil {
-				err = json.Unmarshal(b, &j)
-			}
-			if err != nil {
-				slog.Error("unreadable job", "file", name, "err", err)
-				continue
-			}
-			dir := filepath.Dir(name)
-			start := time.Now()
-			r := result{ID: j.ID}
-			if err := runBuild(ctx, dir, tools, j); err != nil {
-				r.Error = err.Error()
-			}
-			slog.Info("build finished", "project", filepath.Base(dir), "took", time.Since(start).Round(time.Millisecond), "err", r.Error)
-			root, err := os.OpenRoot(dir)
-			if err == nil {
-				err = putJSON(root, resultFile, r)
-				root.Close()
-			}
-			if err != nil {
-				slog.Error("could not report a result", "err", err)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(500 * time.Millisecond):
-		}
-	}
-}
-
-func runBuild(ctx context.Context, dir, tools string, j job) error {
-	ctx, cancel := context.WithTimeout(ctx, buildLimit)
-	defer cancel()
-	src := filepath.Join(dir, "src-"+j.ID)
-	defer os.RemoveAll(src)
-	if err := os.Mkdir(src, 0o755); err != nil {
-		return err
-	}
-	if out, err := exec.CommandContext(ctx, "tar", "-xf", src+".tar", "-C", src).CombinedOutput(); err != nil {
-		return fmt.Errorf("could not unpack the sources: %w: %s", err, out)
-	}
-	script := filepath.Join(src, j.Script)
-	log, err := os.Create(filepath.Join(dir, "build.log"))
-	if err != nil {
-		return err
-	}
-	defer log.Close()
-	cmd := exec.CommandContext(ctx, script)
-	cmd.Dir = filepath.Dir(script)
-	cmd.Env = append(os.Environ(),
-		"HT_SRC="+src, "HT_OUT="+filepath.Join(dir, "out"), "HT_WORK="+filepath.Join(dir, "work"), "HT_TOOLS="+tools)
-	cmd.Stdout, cmd.Stderr = log, log
-	cmd.WaitDelay = 5 * time.Second
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return fmt.Errorf("the build took longer than %s", buildLimit)
-		}
-		return fmt.Errorf("the build script failed (%w); see build.log in the builder", err)
-	}
-	return nil
+	return readAll(f, limit)
 }

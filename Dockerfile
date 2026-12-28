@@ -22,8 +22,9 @@ COPY --from=go /hometranslate /usr/local/bin/hometranslate
 COPY bridge /tools/bridge
 COPY preview /tools/preview
 RUN cd /tools/preview && pnpm install --frozen-lockfile --prod
-ENV HT_CHROMIUM=/usr/bin/chromium HOME=/tmp
-USER 1000:1000
+ENV HT_CHROMIUM=/usr/bin/chromium
+# Root, so that it can run each project's scripts as a user of their own. It only
+# needs the capabilities listed in compose.yaml, and the scripts get none.
 VOLUME /builds
 ENTRYPOINT ["hometranslate", "-build-worker", "/builds", "-tools", "/tools"]
 

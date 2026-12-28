@@ -39,6 +39,8 @@ services:
 
   # Runs preview build scripts from the translated repositories, so it is given
   # nothing worth stealing: no secrets, no database, no network with the others.
+  # Every project's scripts run as a user of their own, which is all that the
+  # added capabilities are for. The scripts themselves have none.
   builder:
     image: ghcr.io/sysadminsmedia/hometranslate-builder:${HOMETRANSLATE_VERSION:-main}
     build: { context: ., target: builder }
@@ -47,7 +49,9 @@ services:
     networks: [build]
     read_only: true
     tmpfs: ["/tmp:exec,size=2g"]
+    init: true
     cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 1024
     mem_limit: 6g

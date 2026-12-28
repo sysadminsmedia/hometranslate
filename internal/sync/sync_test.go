@@ -276,11 +276,11 @@ func TestWorkerIsolation(t *testing.T) {
 	p := &Project{Server: config.ServerProject{Slug: "app"}, builds: builds}
 	src := t.TempDir()
 	// A script may swap a file, the output folder or the project's folder for a link.
-	for _, at := range []string{"app/out/secret", "app/out", "app"} {
+	for _, at := range []string{"app/box/out/secret", "app/box/out", "app/box", "app"} {
 		_ = os.RemoveAll(filepath.Join(builds, "app"))
 		_ = os.MkdirAll(filepath.Dir(filepath.Join(builds, at)), 0o755)
 		target := outside
-		if at == "app/out/secret" {
+		if at == "app/box/out/secret" {
 			target = filepath.Join(outside, "secret")
 		}
 		if err := os.Symlink(target, filepath.Join(builds, at)); err != nil {
@@ -298,8 +298,8 @@ func TestWorkerIsolation(t *testing.T) {
 		t.Fatalf("files appeared outside: %v", left)
 	}
 	_ = os.Remove(filepath.Join(builds, "app"))
-	_ = os.MkdirAll(filepath.Join(builds, "app/out"), 0o755)
-	if err := syscall.Mkfifo(filepath.Join(builds, "app/out/pipe"), 0o644); err != nil {
+	_ = os.MkdirAll(filepath.Join(builds, "app/box/out"), 0o755)
+	if err := syscall.Mkfifo(filepath.Join(builds, "app/box/out/pipe"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.ReadPreview("pipe", 1<<20); err == nil {
@@ -315,12 +315,15 @@ func TestProjectsKeepApart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(filepath.Join(builds, "one/out/index.html"))
-	write(filepath.Join(builds, "two/out/index.html"))
+	write(filepath.Join(builds, "one/box/out/index.html"))
+	write(filepath.Join(builds, "two/box/out/index.html"))
 	write(filepath.Join(outside, "keep"))
 	one := New(config.ServerProject{Slug: "one"}, Access{}, nil, data, builds, "", nil)
 	two := New(config.ServerProject{Slug: "two"}, Access{}, nil, data, builds, "", nil)
-	for _, name := range []string{"../../two/out/index.html", "../out/../../two/out/index.html", "/etc/hosts"} {
+	if err := os.Symlink("../../../two/box/out", filepath.Join(builds, "one/box/out/link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"../../../two/box/out/index.html", "../out/../../../two/box/out/index.html", "link/index.html", "/etc/hosts"} {
 		if f, err := one.OpenPreview(name); err == nil {
 			t.Fatalf("opened %s", f.Name())
 		}
