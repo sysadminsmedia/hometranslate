@@ -3,17 +3,16 @@ import { computed, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { api, type LocaleInfo, type Project } from "./api";
 import { t } from "./i18n";
-import { missingLanguages } from "./languages";
-import { languageName, me, on, percent, toast } from "./state";
+import LanguagePicker from "./LanguagePicker.vue";
+import { languageName, matches, ownName } from "./languages";
+import { me, on, percent, toast } from "./state";
 
 const props = defineProps<{ project: string }>();
 const router = useRouter();
 const found = ref<Project>();
 const error = ref("");
 const search = ref("");
-const OTHER = "?";
 const picked = ref<string>();
-const typed = ref("");
 
 const load = () => api.project(props.project).then(p => { found.value = p; error.value = ""; }, e => { error.value = e.message; });
 load();
@@ -30,16 +29,15 @@ const rank = (c: string) => {
 const p = computed(() => {
   const p = found.value;
   if (!p) return;
-  const q = search.value.trim().toLowerCase();
   const locales = p.locales
-    .filter(l => !q || [l.code, languageName(l.code), languageName(l.code, true)].some(s => s.toLowerCase().includes(q)))
+    .filter(l => matches(search.value, [l.code, languageName(l.code), languageName(l.code, true)]))
     .sort((a, b) => rank(a.code) - rank(b.code) || b.translated - a.translated);
-  return { ...p, locales, missing: missingLanguages(p.locales.map(l => l.code), p.source) };
+  return { ...p, locales, have: [...new Set([p.source, ...p.locales.map(l => l.code)])] };
 });
 const share = (p: Project, l: LocaleInfo) => (100 * l.translated) / (p.total || 1);
 
 async function add(p: Project) {
-  const code = (picked.value === OTHER ? typed.value : picked.value)?.trim();
+  const code = picked.value;
   if (!code) return;
   try {
     await api.addLocale(p.slug, code);
@@ -62,7 +60,7 @@ async function add(p: Project) {
         <ul class="langs">
           <li v-for="l in p.locales" :key="l.code">
             <RouterLink :to="`/${p.slug}/${l.code}`">
-              <span class="name">{{ languageName(l.code) }} <small :lang="l.code">{{ languageName(l.code, true) }}</small></span>
+              <span class="name">{{ languageName(l.code) }} <small :lang="l.code">{{ ownName(l.code) }}</small></span>
               <span class="bar" :title="t('languages.progress', { done: l.translated, total: p.total })"><i :style="{ width: share(p, l) + '%' }"></i></span>
               <span class="pct">{{ percent(l.translated, p.total) }}</span>
               <span class="todo">
@@ -79,16 +77,7 @@ async function add(p: Project) {
         <p v-if="!p.locales.length" class="quiet">{{ t("languages.no_match", { search }) }}</p>
         <form v-if="me.user" class="add" @submit.prevent="add(p)">
           <label for="new-language">{{ t("languages.start_new") }}</label>
-          <select id="new-language" v-model="picked" required>
-            <option :value="undefined" disabled>{{ t("languages.choose") }}</option>
-            <optgroup v-if="p.missing.yours.length" :label="t('languages.yours')"><option v-for="l in p.missing.yours" :key="l.code" :value="l.code">{{ l.label }}</option></optgroup>
-            <optgroup :label="t('languages.not_translated')"><option v-for="l in p.missing.others" :key="l.code" :value="l.code">{{ l.label }}</option></optgroup>
-            <optgroup :label="t('languages.not_listed')"><option :value="OTHER">{{ t("languages.another_code") }}</option></optgroup>
-          </select>
-          <template v-if="picked === OTHER">
-            <input v-model="typed" required :aria-label="t('languages.code')" :placeholder="t('languages.code_example', { example: 'en@pirate' })" pattern="[A-Za-z]{2,3}([\-_@][A-Za-z0-9]{1,8})*" />
-            <span v-if="typed && languageName(typed) !== typed" class="quiet">{{ languageName(typed) }}</span>
-          </template>
+          <LanguagePicker id="new-language" v-model="picked" :have="p.have" />
           <button>{{ t("languages.add") }}</button>
         </form>
       </template>

@@ -6,6 +6,11 @@ import (
 	"io/fs"
 )
 
+// Languages names every language of ISO 639; see scripts/languages.mjs.
+//
+//go:embed src/languages.json
+var Languages []byte
+
 //go:embed all:dist
 var files embed.FS
 

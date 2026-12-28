@@ -8,7 +8,8 @@ import { check } from "./message";
 import Panel from "./Panel.vue";
 import Preview from "./Preview.vue";
 import Row from "./Row.vue";
-import { languageName, me, on, toast } from "./state";
+import { languageName } from "./languages";
+import { me, on, toast } from "./state";
 
 const props = defineProps<{ project: string; locale: string }>();
 const route = useRoute();

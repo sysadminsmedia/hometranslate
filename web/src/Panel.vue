@@ -7,7 +7,8 @@ import { api, type Change, type Issue, type Project, type Str } from "./api";
 import { Rich, t } from "./i18n";
 import { dir, intlTag } from "./locale";
 import { examples, parts, shape } from "./message";
-import { ago, languageName, me } from "./state";
+import { languageName } from "./languages";
+import { ago, me } from "./state";
 
 const props = defineProps<{ info: Project; locale: string; s: Str; strings: Str[]; drafted: boolean; issues: Issue[]; usages: { file: string; line: number }[]; canApprove: boolean }>();
 const text = defineModel<string>("text", { required: true });

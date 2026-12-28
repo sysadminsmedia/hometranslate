@@ -6,7 +6,8 @@ export const intlTag = (code: string) => {
   const t = code.replaceAll("_", "-").split("@")[0]!;
   try { return Intl.getCanonicalLocales(t)[0]!; } catch { return "en"; }
 };
-export const dir = (code: string) => (["ar", "he", "fa", "ur", "ckb", "ps", "dv", "yi"].includes(intlTag(code).split("-")[0]!) ? "rtl" : "ltr");
+const rtl = ["Arab", "Hebr", "Thaa", "Syrc", "Nkoo", "Adlm", "Rohg", "Mand", "Samr", "Mend", "Aran"];
+export const dir = (code: string) => (code.endsWith("@arabic") || rtl.includes(new Intl.Locale(intlTag(code)).maximize().script ?? "") ? "rtl" : "ltr");
 
 /** A choice kept in this browser. Storage can be blocked, as in a sandbox. */
 export function remembered(name: string, initial: string) {

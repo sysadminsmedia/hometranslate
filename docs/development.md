@@ -79,6 +79,8 @@ HomeTranslate is translated with itself. Every text is an ICU message in `web/sr
 - In Vue, use `t("group.key", { name })`, or `<Rich>` for texts with markup.
 - Sentences the server sends to people are written in English in Go and repeated word for word in the `server` group.
 
+The languages people can choose from are in `web/src/languages.json`. `node scripts/languages.mjs` updates it from the official lists.
+
 A test reports missing and unused texts. When you add a screen, add it to `.hometranslate/scenes.json` too.
 
 ## Releases

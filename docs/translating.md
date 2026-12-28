@@ -1,6 +1,8 @@
 # Translating
 
-Choose a project, then a language. If your language is missing, pick it under **Start a new language** at the bottom of the list.
+Choose a project, then a language. If your language is missing, search for it under **Start a new language** at the bottom of the list. You can type its English name, its own name, a country or a code, with the words in any order: `portuguese brazil`, `Deutsch` or `en-GB`.
+
+The list has every language of ISO 639, their regional versions, and special ones such as `en@pirate`. If your project needs a code that is not there, type it in full.
 
 You need to be signed in to change anything. Drafts live in the open browser tab, so save before closing it.
 

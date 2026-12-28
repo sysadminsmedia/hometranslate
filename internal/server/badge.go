@@ -3,16 +3,20 @@ package server
 import (
 	"cmp"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"html"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 
 	"hometranslate/internal/store"
+	"hometranslate/web"
 )
 
 // badge serves images for READMEs:
@@ -83,27 +87,48 @@ func percent(done, total int) int {
 	return min(100, done*100/total)
 }
 
+// isoNames has the English name of every language, by code.
+var isoNames = sync.OnceValue(func() map[string]string {
+	var all struct{ Names map[string]string }
+	if err := json.Unmarshal(web.Languages, &all); err != nil {
+		slog.Error("list of languages", "err", err)
+	}
+	return all.Names
+})
+
 // englishName matches how the site names languages: "Portuguese (Brazil)".
 func englishName(code string) string {
-	base, variant, _ := strings.Cut(code, "@")
-	tag, err := language.Parse(base)
-	if err != nil {
+	plain, variant, _ := strings.Cut(code, "@")
+	parts := strings.FieldsFunc(plain, func(r rune) bool { return r == '-' || r == '_' })
+	if len(parts) == 0 {
 		return code
 	}
-	b, script, region := tag.Raw()
-	name := display.English.Languages().Name(b)
+	name := ""
+	// The display names take some languages for a bigger relative: Tosk for Albanian.
+	asked := strings.ToLower(parts[0])
+	tag, _ := language.All.Parse(asked)
+	b, _ := tag.Base()
+	if b.String() == asked {
+		name = display.English.Languages().Name(b)
+	}
+	if name == "" {
+		name = isoNames()[asked]
+	}
 	if name == "" {
 		return code
 	}
 	var extra []string
-	if n := display.English.Scripts().Name(script); n != "" && script.String() != "Zzzz" {
-		extra = append(extra, n)
-	}
-	if n := display.English.Regions().Name(region); n != "" && region.String() != "ZZ" {
-		extra = append(extra, n)
+	for _, p := range parts[1:] {
+		n := ""
+		if s, err := language.ParseScript(p); err == nil && len(p) == 4 {
+			n = display.English.Scripts().Name(s)
+		} else if r, err := language.ParseRegion(p); err == nil {
+			n = display.English.Regions().Name(r)
+		}
+		extra = append(extra, cmp.Or(n, p))
 	}
 	if variant != "" {
-		extra = append(extra, variant)
+		extra = append(extra, strings.ToUpper(variant[:1])+variant[1:])
 	}
 	if len(extra) > 0 {
 		name += " (" + strings.Join(extra, ", ") + ")"

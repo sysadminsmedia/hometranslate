@@ -45,7 +45,7 @@ func TestBadges(t *testing.T) {
 		}
 	}
 	for code, want := range map[string]string{
-		"de": "German", "pt-BR": "Portuguese (Brazil)", "pt_BR": "Portuguese (Brazil)", "en@pirate": "English (pirate)", "sr-Latn": "Serbian (Latin)", "??": "??",
+		"de": "German", "pt-BR": "Portuguese (Brazil)", "pt_BR": "Portuguese (Brazil)", "en@pirate": "English (Pirate)", "en-US": "English (United States)", "als": "Tosk Albanian", "kmr": "Northern Kurdish", "aiw": "Aari", "aiw-ET": "Aari (Ethiopia)", "zh-Hant-HK": "Chinese (Traditional Han, Hong Kong SAR China)", "es-419": "Spanish (Latin America)", "en-x-custom": "English (x, custom)", "@x": "@x", "xx_": "xx_", "sr-Latn": "Serbian (Latin)", "??": "??",
 	} {
 		if got := englishName(code); got != want {
 			t.Errorf("%s: got %q, want %q", code, got, want)

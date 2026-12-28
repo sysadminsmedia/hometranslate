@@ -40,19 +40,6 @@ export function connect() {
   for (const name of new Set(["hello", ...listeners.keys()])) source.addEventListener(name, relay);
 }
 
-// Browsers know these codes but not all have a name for them.
-const unnamed: Record<string, string> = { brx: "Bodo", dz: "Dzongkha", fur: "Friulian", hsb: "Upper Sorbian", kab: "Kabyle", sc: "Sardinian", szl: "Silesian" };
-
-export function languageName(code: string, inIts = false): string {
-  try {
-    const tag = code.replace("_", "-");
-    const name = new Intl.DisplayNames([inIts ? tag : intlTag(language.value), "en"], { type: "language", fallback: "none", languageDisplay: "standard" }).of(tag) ?? (inIts ? undefined : unnamed[tag]);
-    if (name) return inIts ? name.charAt(0).toLocaleUpperCase(tag) + name.slice(1) : name;
-  } catch { /* codes such as en@pirate are not standard */ }
-  const [base, variant] = code.split("@");
-  if (variant && base !== code) return `${languageName(base!, inIts)} (${variant})`;
-  return code;
-}
 export function ago(iso: string): string {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
   const f = new Intl.RelativeTimeFormat(intlTag(language.value), { numeric: "auto" });

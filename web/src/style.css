@@ -68,6 +68,18 @@ button[aria-pressed="true"] small { color: inherit; }
 .tag.bad { color: var(--bad); }
 .add { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 20px; }
 .add select { max-width: min(360px, 100%); }
+.picker { position: relative; width: min(440px, 100%); }
+.picker input { width: 100%; }
+.picker ul { position: absolute; z-index: 5; inset-inline: 0; top: calc(100% + 4px); max-height: 340px; overflow-y: auto; margin: 0; padding: 4px; list-style: none;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); scroll-margin-block: 16px; }
+.picker li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 4px; }
+.picker li[role=option] { cursor: pointer; }
+.picker li[role=option]:hover { background: var(--desk); }
+.picker li.at { background: var(--mark); color: #17201b; }
+.picker li.at :is(small, code) { color: inherit; }
+.picker li small, .picker li code { color: var(--soft); }
+.picker li code { white-space: nowrap; }
+.picker .title { color: var(--soft); font-weight: 650; padding-top: 10px; }
 .notice { background: var(--note); border-radius: 6px; padding: 8px 12px; margin: 6px 0; }
 .notice button { margin-inline-start: 6px; }
 .notice .actions button { margin-inline-start: 0; }

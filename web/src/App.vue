@@ -3,7 +3,8 @@ import { useRoute } from "vue-router";
 import { api } from "./api";
 import { chooseLanguage, language, languages, t } from "./i18n";
 import Setup from "./Setup.vue";
-import { dismiss, languageName, me, toast, toasts } from "./state";
+import { languageName } from "./languages";
+import { dismiss, me, toast, toasts } from "./state";
 
 const route = useRoute();
 const demo = import.meta.env.MODE === "demo";

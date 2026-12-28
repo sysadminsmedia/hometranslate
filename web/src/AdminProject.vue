@@ -5,7 +5,8 @@ import { useRouter } from "vue-router";
 import { api, type Project, type Settings, type Status, type User } from "./api";
 import { fromServer, Rich, t } from "./i18n";
 import ProjectForm from "./ProjectForm.vue";
-import { ago, languageName, me, on, toast } from "./state";
+import { languageName } from "./languages";
+import { ago, me, on, toast } from "./state";
 
 const props = defineProps<{ slug: string; page?: string }>();
 const router = useRouter();
