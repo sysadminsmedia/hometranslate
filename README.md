@@ -75,6 +75,12 @@ Then choose **Admin**, **Projects**, **Add project** on the site and enter the r
 | [Live preview](docs/preview.md) | Developers: showing texts in your app |
 | [Development](docs/development.md) | Working on HomeTranslate itself |
 
+## Translations
+
+Help translate HomeTranslate into your language at [translate.homebox.software](https://translate.homebox.software/hometranslate).
+
+[![Translation status](https://translate.homebox.software/badge/hometranslate/languages.svg)](https://translate.homebox.software/hometranslate)
+
 ## Community
 
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) first. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
