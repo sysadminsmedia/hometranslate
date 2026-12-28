@@ -1,12 +1,14 @@
 # HomeTranslate behind a Cloudflare Tunnel. No ports are opened on this machine.
 #   cp .env.example .env   then fill in its two values
-#   docker compose up -d --build
+#   docker compose up -d           (add --build to build from this source instead)
+#   docker compose pull && docker compose up -d   updates it later
 #   docker compose logs server   shows the setup code for the first visit
 # Everything else is set on the site's Admin page.
 name: hometranslate
 
 services:
   server:
+    image: ghcr.io/sysadminsmedia/hometranslate:${HOMETRANSLATE_VERSION:-main}
     build: { context: ., target: server }
     restart: unless-stopped
     environment:
@@ -38,6 +40,7 @@ services:
   # Runs preview build scripts from the translated repositories, so it is given
   # nothing worth stealing: no secrets, no database, no network with the others.
   builder:
+    image: ghcr.io/sysadminsmedia/hometranslate-builder:${HOMETRANSLATE_VERSION:-main}
     build: { context: ., target: builder }
     restart: unless-stopped
     volumes: [builds:/builds]

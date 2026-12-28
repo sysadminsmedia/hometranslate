@@ -6,3 +6,4 @@ web/dist
 preview/node_modules
 .env
 compose.yaml
+.github
